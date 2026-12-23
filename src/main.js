@@ -294,11 +294,12 @@ function buildTrunkGeo() {
 
 /* ================= крона ================= */
 
-function buildCanopyGeo() {
+function buildCanopyGeo(seg) {
   const parts = [];
   const n = 6;
+  const S = seg || 9;
   for (let i = 0; i < n; i++) {
-    const g = new THREE.SphereGeometry(1, 9, 6);
+    const g = new THREE.SphereGeometry(1, S, Math.max(3, Math.round(S * 2 / 3)));
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
@@ -348,11 +349,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
    grass/leaf — доля травы и листвы при генерации,
    shadow — проход теней фонаря, canopy — тени крон деревьев. */
 const Q_PRESETS = {
-  low:  { cap: 0.9,  shadow: false, size: 512,  canopy: false, far: 42, fog: 0.054, grain: 0.13,  grass: 0.45, leaf: 0.5,  dust: 0.5 },
-  mid:  { cap: 1.15, shadow: true,  size: 512,  canopy: true,  far: 50, fog: 0.050, grain: 0.09,  grass: 0.7,  leaf: 0.75, dust: 0.8 },
-  high: { cap: 1.6,  shadow: true,  size: 1024, canopy: true,  far: 58, fog: 0.047, grain: 0.055, grass: 1,    leaf: 1,    dust: 1 },
+  min:  { cap: 0.55, shadow: false, size: 256,  canopy: false, far: 30, fog: 0.075, grain: 0,     grass: 0.16, leaf: 0.3,  dust: 0.2, simple: true },
+  low:  { cap: 0.9,  shadow: false, size: 512,  canopy: false, far: 42, fog: 0.054, grain: 0.13,  grass: 0.45, leaf: 0.5,  dust: 0.5, simple: false },
+  mid:  { cap: 1.15, shadow: true,  size: 512,  canopy: true,  far: 50, fog: 0.050, grain: 0.09,  grass: 0.7,  leaf: 0.75, dust: 0.8,  simple: false },
+  high: { cap: 1.6,  shadow: true,  size: 1024, canopy: true,  far: 58, fog: 0.047, grain: 0.055, grass: 1,    leaf: 1,    dust: 1,    simple: false },
 };
-const Q_NAME = { auto: 'авто', low: 'низкое', mid: 'среднее', high: 'высокое' };
+const Q_NAME = { auto: 'авто', min: 'минимум', low: 'низкое', mid: 'среднее', high: 'высокое' };
 function qRead(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function qWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function detectTier() {
@@ -375,6 +377,8 @@ let qTier = Q_PRESETS[qPref] ? qPref : detectTier();
 if (!Q_PRESETS[qPref]) qPref = 'auto';
 const Q = Object.assign({}, Q_PRESETS[qTier]);
 let qScale = 1, qDirty = true, qFrames = 0, qSince = 0, qStreak = 0, qFps = 60, qMark = performance.now();
+let qBad = 0;
+const Q_ORDER = ['high', 'mid', 'low', 'min'];
 /* потолок не только по dpr, но и по числу пикселей:
    на планшете 2560x1600 ratio 1.6 даёт 10 млн пикселей — это убивает слабый GPU */
 function qRatio(W, H) {
@@ -382,11 +386,13 @@ function qRatio(W, H) {
   let r = Math.min(dpr, Q.cap) * qScale;
   const w = W || renderer.domElement.clientWidth || innerWidth;
   const h = H || renderer.domElement.clientHeight || innerHeight;
-  const maxPx = qTier === 'low' ? 900000 : qTier === 'mid' ? 1600000 : 3200000;
+  const maxPx = qTier === 'min' ? 360000 : qTier === 'low' ? 900000 : qTier === 'mid' ? 1600000 : 3200000;
   if (w > 0 && h > 0 && w * h * r * r > maxPx) r = Math.sqrt(maxPx / (w * h));
   return Math.max(0.4, r);
 }
 let qReady = false;
+let bootDone = false;
+const qBase = { grass: Q.grass, leaf: Q.leaf, dust: Q.dust };
 function qApplyRatio() {
   renderer.setPixelRatio(qRatio());
   if (qReady) resize(); else qDirty = true;
@@ -600,6 +606,7 @@ function makeChunked(geo, mat, items, opt) {
 const VAR2 = 2;
 const trunkGeos = [buildTrunkGeo(), buildTrunkGeo()];
 const canopyGeos = [buildCanopyGeo(), buildCanopyGeo()];
+const canopyGeosLo = [buildCanopyGeo(5), buildCanopyGeo(5)];
 const cardG = cardGeo();
 const LC = Math.max(14, Math.round(34 * Q.leaf));
 
@@ -623,6 +630,7 @@ treeChunks.forEach(pair => {
     tm.name = 'trunk'; tm.castShadow = true; tm.receiveShadow = true;
     const cm = new THREE.InstancedMesh(canopyGeos[vi], canopyMat, arr.length * 6);
     cm.name = 'canopy'; cm.castShadow = true;
+    cm.userData.vi = vi;
     const cards = new THREE.InstancedMesh(cardG, leafMat, arr.length * LC);
     cards.name = 'leafcard';
 
@@ -1419,6 +1427,9 @@ function placeClues() {
     c.x = q[0]; c.z = q[1];
     if (c.mesh) c.mesh.position.set(c.x, c.y, c.z);
   }
+  MAP.x = PROP_SITES.fire.x - 1.7;
+  MAP.z = PROP_SITES.fire.z + 2.5;
+  if (MAP.mesh) MAP.mesh.position.set(MAP.x, 0, MAP.z);
 }
 /* реплики героя: у каждой находки своя строка */
 const CLUE_SAY = {
@@ -1488,6 +1499,38 @@ function clueItem(id) {
   }
   return g;
 }
+
+/* листок с картой лежит у костра */
+const MAP = { taken: false, x: 0, z: 0, mesh: null, r: 3 };
+const mapPaperMat = new THREE.MeshStandardMaterial({ color: 0x8b8067, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+const mapInkMat = new THREE.MeshStandardMaterial({ color: 0x2e2718, roughness: 1, metalness: 0 });
+MAP.mesh = (() => {
+  const g = new THREE.Group();
+  const pg = new THREE.PlaneGeometry(0.3, 0.4, 6, 8);
+  const pos = pg.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setZ(i, Math.sin(pos.getX(i) * 15) * 0.012 + Math.cos(pos.getY(i) * 12) * 0.01);
+  }
+  pg.computeVertexNormals();
+  const m = new THREE.Mesh(pg, mapPaperMat);
+  m.rotation.set(-Math.PI / 2 + 0.06, 0.7, 0.1);
+  m.position.y = 0.03;
+  m.castShadow = true; m.receiveShadow = true;
+  g.add(m);
+  /* штрихи: река, тропа и крестик */
+  const ink = (w, h, x, z, r) => {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mapInkMat);
+    q.rotation.set(-Math.PI / 2 + 0.06, 0.7 + r, 0.1);
+    q.position.set(x, 0.036, z);
+    g.add(q);
+  };
+  ink(0.14, 0.006, -0.03, 0.05, 0.2);
+  ink(0.006, 0.18, 0.05, -0.05, -0.1);
+  ink(0.05, 0.005, 0.02, -0.1, 0.9);
+  ink(0.02, 0.005, 0.09, 0.09, 0.4);
+  return g;
+})();
+scene.add(MAP.mesh);
 
 for (let ci = 0; ci < CLUES.length; ci++) {
   const c = CLUES[ci];
@@ -1565,6 +1608,10 @@ function say(txt, sec) {
 function clueHud() {
   if (elClues) elClues.textContent = 'улики ' + clueCount + '/4';
 }
+function nearMap() {
+  if (won || dead || MAP.taken) return null;
+  return Math.hypot(P.x - MAP.x, P.z - MAP.z) < 3 ? MAP : null;
+}
 function nearClue() {
   if (won || dead) return null;
   for (const c of CLUES) {
@@ -1592,6 +1639,7 @@ function trackText() {
 
 function takeClue() {
   if (won || dead) return;
+  if (nearMap()) { takeMap(); return; }
   const c = nearClue();
   if (!c) return;
   c.taken = true;
@@ -1632,12 +1680,14 @@ function updateQuest(dt, t) {
   if (questAcc < 0.12) return;
   questAcc = 0;
   const c = nearClue();
+  const mm = c ? null : nearMap();
   const touch = ctrlMode === 'touch';
-  const showHint = !!c && !touch && !paused;
-  const showUse = !!c && touch && !paused;
+  const showHint = (!!c || !!mm) && !touch && !paused && !mapOpen;
+  const showUse = (!!c || !!mm) && touch && !paused && !mapOpen;
   if (elHint) { if (showHint) elHint.classList.add('on'); else elHint.classList.remove('on'); }
   if (elUse) { if (showUse) elUse.classList.add('on'); else elUse.classList.remove('on'); }
   if (elTrack) elTrack.textContent = trackText();
+  if (mapOpen) { mapT += 0.12; if (mapT > 0.2) { mapT = 0; drawMap(); } }
   if (clueCount >= 4) {
     const dc = Math.hypot(P.x - CAR.x, P.z - CAR.z);
     readyWin = dc <= CAR.r + 2.4;
@@ -1651,7 +1701,7 @@ function updateQuest(dt, t) {
     }
   } else {
     readyWin = false;
-    if (elHint) elHint.textContent = 'E \u2014 \u0432\u0437\u044f\u0442\u044c \u043d\u0430\u0445\u043e\u0434\u043a\u0443';
+    if (elHint) elHint.textContent = mm ? 'E \u2014 \u0432\u0437\u044f\u0442\u044c \u043a\u0430\u0440\u0442\u0443' : 'E \u2014 \u0432\u0437\u044f\u0442\u044c \u043d\u0430\u0445\u043e\u0434\u043a\u0443';
     const dc = Math.hypot(P.x - CAR.x, P.z - CAR.z);
     if (dc < CAR.r + 1.6) {
       if (!carHinted) {
@@ -1660,6 +1710,126 @@ function updateQuest(dt, t) {
       }
     } else if (dc > CAR.r + 4) carHinted = false;
   }
+}
+
+/* ================= карта с листка ================= */
+
+const mapEl = document.getElementById('map');
+const mapCv = document.getElementById('mapc');
+let mapOpen = false, mapT = 0;
+const MBEAR = ['\u0421', '\u0421\u0412', '\u0412', '\u042e\u0412', '\u042e', '\u042e\u0417', '\u0417', '\u0421\u0417'];
+
+function takeMap() {
+  if (MAP.taken) return;
+  MAP.taken = true;
+  if (MAP.mesh) MAP.mesh.visible = false;
+  pickSound();
+  say('\u0427\u0442\u043e \u0442\u0443\u0442 \u0443 \u043d\u0430\u0441?', 4.4);
+  toast('\u043a\u0430\u0440\u0442\u0430 \u00b7 M \u2014 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c', 3.6);
+  if (elHint) elHint.classList.remove('on');
+  if (elUse) elUse.classList.remove('on');
+}
+
+function toggleMap(force) {
+  const want = force === undefined ? !mapOpen : !!force;
+  if (want) {
+    if (won || dead || paused) return;
+    if (!MAP.taken) { toast('\u043a\u0430\u0440\u0442\u044b \u043d\u0435\u0442', 1.6); return; }
+  }
+  mapOpen = want;
+  if (mapEl) mapEl.classList.toggle('on', mapOpen);
+  document.body.classList.toggle('mapon', mapOpen);
+  if (mapOpen) { resetInputs(); drawMap(); }
+}
+
+function drawMap() {
+  if (!mapOpen || !mapCv) return;
+  const w = mapCv.clientWidth || 300, h = mapCv.clientHeight || 300;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(w * dpr), H = Math.round(h * dpr);
+  if (mapCv.width !== W || mapCv.height !== H) { mapCv.width = W; mapCv.height = H; }
+  const g = mapCv.getContext('2d');
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const ink = 'rgba(36,29,19,.86)';
+  const soft = 'rgba(36,29,19,.34)';
+  const faint = 'rgba(36,29,19,.16)';
+  const R = Math.min(w, h) / 232;
+  const cx = w / 2, cy = h / 2;
+  const X = (x) => cx + x * R, Y = (z) => cy + z * R;
+
+  g.lineWidth = 1;
+  /* сетка через 25 метров */
+  g.strokeStyle = faint;
+  for (let v = -100; v <= 100; v += 25) {
+    g.beginPath(); g.moveTo(X(v), 0); g.lineTo(X(v), h); g.stroke();
+    g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(w, Y(v)); g.stroke();
+  }
+  /* граница леса */
+  g.strokeStyle = soft;
+  g.setLineDash([4, 4]);
+  g.beginPath(); g.arc(X(0), Y(4), WORLD_R * R, 0, TAU); g.stroke();
+  g.setLineDash([]);
+
+  /* машина */
+  g.fillStyle = ink;
+  g.fillRect(X(CAR.x) - 4, Y(CAR.z) - 6, 8, 12);
+  g.font = '600 8px ui-monospace,SFMono-Regular,monospace';
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.fillText('\u043c\u0430\u0448\u0438\u043d\u0430', X(CAR.x), Y(CAR.z) + 9);
+
+  /* костёр */
+  g.beginPath();
+  g.moveTo(X(PROP_SITES.fire.x), Y(PROP_SITES.fire.z) - 4);
+  g.lineTo(X(PROP_SITES.fire.x) + 4, Y(PROP_SITES.fire.z) + 3);
+  g.lineTo(X(PROP_SITES.fire.x) - 4, Y(PROP_SITES.fire.z) + 3);
+  g.closePath(); g.fill();
+  g.fillText('\u043a\u043e\u0441\u0442\u0451\u0440', X(PROP_SITES.fire.x), Y(PROP_SITES.fire.z) + 6);
+
+  /* улики: линия от игрока, крест и подпись с направлением */
+  g.font = '600 8px ui-monospace,SFMono-Regular,monospace';
+  for (let i = 0; i < CLUES.length; i++) {
+    const c = CLUES[i];
+    const px = X(c.x), py = Y(c.z);
+    if (!c.taken) {
+      g.strokeStyle = soft; g.setLineDash([2, 3]); g.beginPath();
+      g.moveTo(X(P.x), Y(P.z)); g.lineTo(px, py); g.stroke(); g.setLineDash([]);
+    }
+    g.strokeStyle = c.taken ? faint : ink;
+    g.lineWidth = c.taken ? 1 : 1.6;
+    g.beginPath();
+    g.moveTo(px - 3.5, py - 3.5); g.lineTo(px + 3.5, py + 3.5);
+    g.moveTo(px + 3.5, py - 3.5); g.lineTo(px - 3.5, py + 3.5);
+    g.stroke();
+    g.lineWidth = 1;
+    const dx = c.x - P.x, dz = c.z - P.z;
+    const b = MBEAR[(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
+    const d = Math.round(Math.hypot(dx, dz));
+    g.fillStyle = c.taken ? faint : ink;
+    g.textBaseline = 'bottom';
+    g.fillText((c.taken ? '\u2713 ' : '') + b + ' ' + d + '\u043c', px, py - 5);
+    g.textBaseline = 'top';
+  }
+
+  /* игрок: треугольник по направлению взгляда */
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  const ang = Math.atan2(fx, -fz);
+  g.save();
+  g.translate(X(P.x), Y(P.z));
+  g.rotate(ang);
+  g.fillStyle = ink;
+  g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 6); g.lineTo(0, 3); g.lineTo(-5, 6); g.closePath(); g.fill();
+  g.restore();
+
+  /* компас */
+  g.fillStyle = ink;
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.font = '600 9px ui-monospace,SFMono-Regular,monospace';
+  g.fillText('\u0421', cx, 4);
+  g.strokeStyle = soft;
+  g.beginPath(); g.moveTo(cx, 16); g.lineTo(cx, 26); g.stroke();
+  g.beginPath(); g.moveTo(cx - 3, 21); g.lineTo(cx, 16); g.lineTo(cx + 3, 21); g.stroke();
 }
 
 const againWin = document.getElementById('again2');
@@ -2241,6 +2411,7 @@ function die() {
     cam.add(kill.light);
   }
   kill.light.intensity = 1.5;
+  padBuzz(320, 0.9);
   if (AC) {
     noiseBurst(1.6, 150, 1.0, 'lowpass', 0.75, 1.0);
     thump(1.4, 0.65);
@@ -2511,16 +2682,80 @@ function tap(el, fn) {
     fn(e);
   }, { passive: false });
 }
+function interact() {
+  if (!running || paused || won || dead) return;
+  if (readyWin) win(); else takeClue();
+}
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.repeat) return;
-  if (e.code === 'Space' || e.code === 'KeyF') { e.preventDefault(); toggleFlash(); }
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); setCrouch(!crouch); }
-  if (e.code === 'KeyR') { e.preventDefault(); startSwap(); }
-  if (e.code === 'KeyE') { e.preventDefault(); if (readyWin && !won && !dead) win(); else takeClue(); }
+  if (e.code === 'KeyR') { e.preventDefault(); beginRecharge(); }
+  if (e.code === 'AltLeft' || e.code === 'AltRight') { e.preventDefault(); setFocus(true); }
+  if (e.code === 'KeyM') { e.preventDefault(); toggleMap(); }
+  if (e.code === 'KeyE') { e.preventDefault(); interact(); }
 });
-addEventListener('keyup', (e) => (keys[e.code] = false));
+addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  if (e.code === 'KeyR') abortRecharge();
+  if (e.code === 'AltLeft' || e.code === 'AltRight') setFocus(false);
+});
+addEventListener('blur', () => { setFocus(false); abortRecharge(); });
 
+/* ================= геймпад ================= */
+const pad = { on: false, id: '', lx: 0, ly: 0, rx: 0, ry: 0, run: false, focus: false, focusPrev: false, charge: false, prev: {} };
+function padDrop() {
+  pad.on = false;
+  pad.lx = pad.ly = pad.rx = pad.ry = 0;
+  pad.run = false; pad.focus = false; pad.focusPrev = false; pad.charge = false;
+  setFocus(false);
+}
+function padDz(v) {
+  const a = Math.abs(v || 0);
+  if (a < 0.16) return 0;
+  return ((a - 0.16) / 0.84) * Math.sign(v);
+}
+function padBuzz(ms, strong) {
+  try {
+    const list = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const g of list) {
+      if (!g || !g.connected || !g.vibrationActuator) continue;
+      g.vibrationActuator.playEffect('dual-rumble', {
+        duration: ms || 130, strongMagnitude: strong === undefined ? 0.55 : strong, weakMagnitude: 0.35,
+      });
+    }
+  } catch (e) {}
+}
+function pollPad(dt) {
+  const list = navigator.getGamepads ? navigator.getGamepads() : null;
+  if (!list) return;
+  let g = null;
+  for (const it of list) { if (it && it.connected) { g = it; break; } }
+  if (!g) { if (pad.on) padDrop(); return; }
+  if (!pad.on) { pad.on = true; pad.id = g.id || ''; }
+  pad.lx = padDz(g.axes[0]); pad.ly = padDz(g.axes[1]);
+  pad.rx = padDz(g.axes[2]); pad.ry = padDz(g.axes[3]);
+  const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
+  if (b(14)) pad.lx = -1;
+  if (b(15)) pad.lx = 1;
+  if (b(12)) pad.ly = -1;
+  if (b(13)) pad.ly = 1;
+  const press = (i) => b(i) && !pad.prev[i];
+  pad.run = b(7) || b(5);
+  pad.focus = b(6) || b(4);
+  if (press(9)) setPause(!paused);
+  if (press(3) || press(8)) toggleMap();
+  if (press(1)) setCrouch(!crouch);
+  if (press(0)) interact();
+  /* зарядку и луч отпускаем только если их держал именно геймпад:
+     иначе pollPad каждую секунду сбрасывал бы клавиатуру */
+  if (b(2)) { beginRecharge(); pad.charge = true; }
+  else if (pad.charge) { pad.charge = false; abortRecharge(); }
+  if (pad.focus) setFocus(true);
+  else if (pad.focusPrev) setFocus(false);
+  pad.focusPrev = pad.focus;
+  for (let i = 0; i < 16; i++) pad.prev[i] = b(i);
+}
 const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, active: false };
 const look = { id: null, x: 0, y: 0 };
 let mouseDown = false;
@@ -2572,12 +2807,16 @@ canvas.addEventListener('touchend', endTouch);
 canvas.addEventListener('touchcancel', endTouch);
 
 function locked() { return document.pointerLockElement === canvas; }
-function lockMouse() {
-  if (ctrlMode !== 'mouse' || locked()) return;
+let lockRetry = 0;
+function lockMouse(n) {
+  if (ctrlMode !== 'mouse' || locked() || paused) return;
+  clearTimeout(lockRetry);
   try {
     const r = canvas.requestPointerLock && canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => {});
   } catch (err) {}
+  /* после esc браузер ненадолго запрещает захват — пробуем ещё */
+  if (!locked() && (n || 0) < 3) lockRetry = setTimeout(() => lockMouse((n || 0) + 1), 700);
 }
 
 canvas.addEventListener('mousedown', (e) => {
@@ -2762,6 +3001,9 @@ function surfaceAt(x, z) {
   return 'dirt';
 }
 
+/* объявлен заранее: applyQuality зовётся раньше, чем создаётся свет */
+let focusLight = null;
+
 /* ================= фонарь: только свет ================= */
 
 const FLASH_BASE = 12;
@@ -2776,6 +3018,25 @@ flash.position.set(0.04, -0.1, -0.02);
 cam.add(flash);
 
 /* применяем пресет: тени, дальность, туман */
+/* Прореживание мира без пересборки: у инстансов можно уменьшить count.
+   Считаем от числа при запуске и никогда за него не выходим. */
+const THIN = { grass: 1, cover: 1, fern: 1, bush: 1 };
+function thinWorld() {
+  const rg = Math.min(1, Q.grass / qBase.grass);
+  scene.traverse(o => {
+    if (!o.isInstancedMesh) return;
+    if (THIN[o.name] === undefined) return;
+    if (o.userData.n0 === undefined) o.userData.n0 = o.count;
+    o.count = Math.max(1, Math.round(o.userData.n0 * rg));
+  });
+  /* крона: не выкидываем деревья, а берём упрощённую геометрию — дешевле по вершинам */
+  scene.traverse(o => {
+    if (!o.isInstancedMesh || o.name !== 'canopy') return;
+    const want = Q.simple ? canopyGeosLo[o.userData.vi] : canopyGeos[o.userData.vi];
+    if (o.geometry !== want) o.geometry = want;
+  });
+}
+
 function applyQuality() {
   if (flash.shadow.mapSize.x !== Q.size) {
     flash.shadow.mapSize.set(Q.size, Q.size);
@@ -2783,6 +3044,7 @@ function applyQuality() {
   }
   renderer.shadowMap.enabled = Q.shadow;
   flash.castShadow = Q.shadow;
+  if (focusLight) focusLight.castShadow = Q.shadow && qTier !== 'min';
   const want = Q.shadow ? (qTier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap) : THREE.BasicShadowMap;
   if (renderer.shadowMap.type !== want) {
     renderer.shadowMap.type = want;
@@ -2794,6 +3056,11 @@ function applyQuality() {
     });
   }
   scene.traverse(o => { if (o.isInstancedMesh && o.name === 'canopy') o.castShadow = Q.canopy; });
+  thinWorld();
+  if (bootDone) {
+    const n = Math.max(8, Math.round(DUST_N * Math.min(1, Q.dust / qBase.dust)));
+    dust.geometry.setDrawRange(0, Math.min(DUST_N, n));
+  }
   cam.far = Q.far;
   cam.updateProjectionMatrix();
   scene.fog.density = Q.fog;
@@ -2806,6 +3073,21 @@ const flashTarget = new THREE.Object3D();
 flashTarget.position.set(0.01, -0.66, -18);
 cam.add(flashTarget);
 flash.target = flashTarget;
+
+/* второй источник для узкого луча: угол в пять раз уже, дальше и ярче */
+focusLight = new THREE.SpotLight(0xf8f6ee, 0, 120, 0.105, 0.36, 0.0);
+focusLight.castShadow = true;
+focusLight.shadow.mapSize.set(512, 512);
+focusLight.shadow.camera.near = 0.3;
+focusLight.shadow.camera.far = 120;
+focusLight.shadow.bias = -0.0009;
+focusLight.shadow.normalBias = 0.02;
+focusLight.position.set(0.04, -0.1, -0.02);
+cam.add(focusLight);
+const focusTarget = new THREE.Object3D();
+focusTarget.position.set(0, -0.3, -45);
+cam.add(focusTarget);
+focusLight.target = focusTarget;
 
 /* мягкий отсвет у ног */
 const spill = new THREE.PointLight(0xa7b0b6, 0.1, 6, 0.0);
@@ -2883,6 +3165,7 @@ let grainT = 0;
 const gimg = gctx.createImageData(GW, GH);
 let gSeed = 1337;
 function drawGrain(t) {
+  if (!Q.grain) return;
   if (t - grainT < Q.grain) return;
   grainT = t;
   const d = gimg.data;
@@ -2929,15 +3212,15 @@ qReady = true;
 
 /* ================= переключатель ================= */
 
-function toggleFlash() {
-  P.flashOn = !P.flashOn;
-  flash.intensity = P.flashOn ? FLASH_BASE : 0;
-  spill.intensity = P.flashOn ? 0.16 : 0.03;
-  const el = document.getElementById('flamp');
-  if (el) el.classList.toggle('off', !P.flashOn);
-  const el2 = document.getElementById('flamp2');
-  if (el2) el2.textContent = P.flashOn ? 'вкл' : 'выкл';
-  clickSound();
+/* Фонарь горит всегда: выключить его нельзя. Alt (на сенсоре — кнопка)
+   сужает луч до тонкого: пятно меньше, зато ярче и пробивает дальше. */
+let focusOn = false, focusK = 0;
+const focusBtnEl = document.getElementById('flashbtn');
+function setFocus(v) {
+  v = !!v && running && !paused && !dead && !won;
+  if (focusOn === v) return;
+  focusOn = v;
+  if (focusBtnEl) focusBtnEl.classList.toggle('on', v);
 }
 
 /* ================= батарея ================= */
@@ -2955,15 +3238,33 @@ const RING_C = 2 * Math.PI * 52;
 
 function batteryEmpty() { return P.battery <= 0.0005; }
 
+/* зарядка идёт, только пока кнопка зажата: отпустил — прогресс сброшен */
 function startSwap() {
-  if (!running || paused || swap.active || !batteryEmpty()) return;
+  if (!running || paused || dead || won) return;
+  if (!batteryEmpty()) return false;
+  if (swap.active) return true;
   swap.active = true; swap.t = 0;
   if (swapPro) swapPro.style.strokeDashoffset = String(RING_C);
   if (swapEl) swapEl.classList.add('on');
   clickSound();
+  return true;
 }
-
-tap(elBatBtn, startSwap);
+function beginRecharge() { return startSwap(); }
+function abortRecharge() {
+  if (!swap.active) return;
+  swap.active = false; swap.t = 0;
+  if (swapPro) swapPro.style.strokeDashoffset = String(RING_C);
+  if (swapEl) swapEl.classList.remove('on');
+}
+if (elBatBtn) {
+  elBatBtn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    startSwap();
+  }, { passive: false });
+}
+addEventListener('pointerup', abortRecharge);
+addEventListener('pointercancel', abortRecharge);
 
 /* ================= пауза ================= */
 
@@ -2988,11 +3289,19 @@ function setPause(v) {
   if (v) {
     pauseAt = performance.now();
     resetInputs();
+    toggleMap(false);
+    abortRecharge(); setFocus(false);
     if (locked()) { try { document.exitPointerLock(); } catch (err) {} }
+    /* на компе выходим из полного экрана: иначе браузер забирает esc себе
+       и закрыть паузу той же клавишей не получается */
+    if (ctrlMode === 'mouse' && document.fullscreenElement) {
+      try { const pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(() => {}); } catch (err) {}
+    }
     if (AC && AC.state === 'running') AC.suspend();
   } else {
     tcStart += performance.now() - pauseAt;
     if (AC && AC.state === 'suspended') AC.resume();
+    if (ctrlMode === 'mouse') goFullscreen();
     lockMouse();
   }
   syncCursor();
@@ -3007,7 +3316,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
     if (!running) return;
-    if (e.code === 'Escape' && performance.now() - lockLostAt < 260) return;
+    if (mapOpen) { toggleMap(false); return; }
+    if (e.code === 'Escape' && performance.now() - lockLostAt < 150) return;
     setPause(!paused);
   }
 });
@@ -3122,6 +3432,18 @@ function syncQuality() {
     out.textContent = nm + (qFps >= 1 ? ' · ' + qFps + ' fps' : '');
   }
 }
+/* авто: если и на дне разрешение не тянет — опускаемся по пресетам */
+function qDemote() {
+  const i = Q_ORDER.indexOf(qTier);
+  if (i < 0 || i >= Q_ORDER.length - 1) return false;
+  qTier = Q_ORDER[i + 1];
+  Object.assign(Q, Q_PRESETS[qTier]);
+  qScale = 1;
+  qApplyRatio();
+  applyQuality();
+  syncQuality();
+  return true;
+}
 function setQuality(v) {
   qPref = Q_PRESETS[v] ? v : 'auto';
   qWrite('nf_q', qPref);
@@ -3135,6 +3457,9 @@ function setQuality(v) {
 }
 for (const b of document.querySelectorAll('button[data-q]')) tap(b, () => setQuality(b.dataset.q));
 syncQuality();
+
+bootDone = true;
+qBase.grass = Q.grass; qBase.leaf = Q.leaf; qBase.dust = Q.dust;
 
 const volEl = document.getElementById('vol');
 const volValEl = document.getElementById('volval');
@@ -3155,11 +3480,19 @@ document.addEventListener('pointerlockchange', () => {
 const crouchBtn = document.getElementById('crouchbtn');
 tap(crouchBtn, () => setCrouch(!crouch));
 
-const flamp2 = document.getElementById('flamp2');
-if (flamp2) {
-  flamp2.textContent = P.flashOn ? 'вкл' : 'выкл';
-  tap(flamp2, toggleFlash);
-}
+/* узкий луч на сенсоре — удержание кнопки фонаря */
+(function focusHold() {
+  const el = document.getElementById('flashbtn');
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    setFocus(true);
+  }, { passive: false });
+  const off = () => setFocus(false);
+  addEventListener('pointerup', off);
+  addEventListener('pointercancel', off);
+})();
 
 /* ================= рестарт на месте ================= */
 
@@ -3197,6 +3530,12 @@ function restartGame() {
   P.yaw = START_POSE.yaw; P.pitch = START_POSE.pitch;
   P.vx = 0; P.vz = 0; P.bob = 0; P.idle = 0;
   P.battery = 1; P.flashOn = true;
+  focusOn = false; focusK = 0;
+  MAP.taken = false;
+  if (MAP.mesh) MAP.mesh.visible = true;
+  toggleMap(false);
+  abortRecharge();
+  placeClues();
   crouch = false; crouchK = 0;
   const cb = document.getElementById('crouchbtn');
   if (cb) cb.classList.remove('on');
@@ -3224,6 +3563,8 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   wind.value = t;
+
+  pollPad(dt);
 
   if (paused) { if (qDirty) { renderer.render(scene, cam); qDirty = false; } return; }
 
@@ -3253,10 +3594,15 @@ function frame() {
     if (keys.KeyS || keys.ArrowDown) iz += 1;
     if (keys.KeyA || keys.ArrowLeft) ix -= 1;
     if (keys.KeyD || keys.ArrowRight) ix += 1;
+    if (pad.on) {
+      ix += pad.lx; iz += pad.ly;
+      if (Math.abs(pad.rx) > 0.02) P.yaw -= pad.rx * 2.3 * lookSens * dt;
+      if (Math.abs(pad.ry) > 0.02) P.pitch = clamp(P.pitch - pad.ry * 1.7 * lookSens * dt, -1.05, 0.9);
+    }
   }
   const mag = Math.min(Math.hypot(ix, iz), 1);
   crouchK += ((crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 9);
-  const run = !crouch && (mRight || mag > 0.92);
+  const run = !crouch && (mRight || mag > 0.92 || pad.run);
 
   const fwdX = -Math.sin(P.yaw), fwdZ = -Math.cos(P.yaw);
   const rgtX = Math.cos(P.yaw), rgtZ = -Math.sin(P.yaw);
@@ -3366,9 +3712,15 @@ function frame() {
     if (lowBat) f *= lowFlickOn ? 0.45 + 0.35 * Math.random() : 0;
     lightK = f * (0.7 + 0.3 * clamp(P.battery, 0, 1));
   }
-  flash.intensity = FLASH_BASE * lightK;
-  spill.intensity = 0.03 + 0.13 * lightK;
-  monBeamK = lightK;
+  focusK += ((focusOn ? 1 : 0) - focusK) * Math.min(1, dt * 8);
+  const fk = focusK * focusK * (3 - 2 * focusK);
+  flash.intensity = FLASH_BASE * lightK * (1 - 0.9 * fk);
+  focusLight.intensity = 52 * lightK * fk;
+  /* узкий луч пробивает дальше: туман перед ним редеет */
+  scene.fog.density = Q.fog * (1 - 0.34 * fk);
+  focusLight.visible = fk > 0.004;
+  spill.intensity = (0.03 + 0.13 * lightK) * (1 - 0.55 * fk);
+  monBeamK = lightK * (1 - 0.5 * fk);
 
   updateQuest(dt, t);
 
@@ -3409,11 +3761,18 @@ function frame() {
     qFps = Math.round(fps);
     if (qPref === 'auto') {
       if (fps < 34 && qScale > 0.56) {
-        qScale = Math.max(0.55, qScale - 0.14); qApplyRatio(); qStreak = 0;
+        qScale = Math.max(0.55, qScale - 0.14); qApplyRatio(); qStreak = 0; qBad = 0;
+      } else if (fps < 26) {
+        /* разрешение на дне, а кадров мало — пресет ниже: high -> mid -> low -> min */
+        qStreak = 0;
+        if (++qBad >= 2) {
+          qBad = 0;
+          if (!qDemote() && Q.shadow) { Q.shadow = false; applyQuality(); }
+        }
       } else if (fps > 55 && qScale < 1) {
         if (++qStreak >= 3) { qScale = Math.min(1, qScale + 0.06); qApplyRatio(); qStreak = 0; }
-      } else qStreak = 0;
-      if (fps < 24 && Q.shadow && qScale <= 0.56) { Q.shadow = false; applyQuality(); }
+        qBad = 0;
+      } else { qStreak = 0; qBad = 0; }
     }
     if (pauseEl && pauseEl.classList.contains('on')) syncQuality();
     qMark = performance.now(); qFrames = 0; qSince = 0;
@@ -3459,8 +3818,7 @@ startEl.addEventListener('click', begin);
 addEventListener('keydown', (e) => {
   if (!running && (e.code === 'Enter' || e.code === 'Space')) begin();
 });
-const fb = document.getElementById('flashbtn');
-tap(fb, toggleFlash);
+
 
 if (new URLSearchParams(location.search).get('auto') === '1') {
   running = true;
@@ -3469,8 +3827,12 @@ if (new URLSearchParams(location.search).get('auto') === '1') {
 
 applyMode();
 clueHud();
-window.__dbg = { get qPref() { return qPref; }, get qTier() { return qTier; }, get qScale() { return qScale; }, get qFps() { return qFps; }, get Q() { return Q; }, setQuality, get info() { return renderer.info.render; }, get tris() { return renderer.info.render.triangles; }, setKillCard(v) { killCard = !!v; }, get monArmed() { return monArmed; }, get monDelay() { return monDelay; }, LAYOUTS, applyLayout, get layoutIdx() { return layoutIdx; }, CLUES, CAR, car, takeClue, nearClue, win, trackText, updateQuest,
+window.__dbg = { get qPref() { return qPref; }, get qTier() { return qTier; }, get qScale() { return qScale; }, get qFps() { return qFps; }, get Q() { return Q; }, qDemote, thinWorld, get qBad() { return qBad; }, setQuality, get info() { return renderer.info.render; }, get tris() { return renderer.info.render.triangles; }, setKillCard(v) { killCard = !!v; }, get monArmed() { return monArmed; }, get monDelay() { return monDelay; }, LAYOUTS, applyLayout, get layoutIdx() { return layoutIdx; }, CLUES, CAR, car, takeClue, nearClue, win, trackText, updateQuest,
   get dbgHint() { return [!!elHint, elHint === document.getElementById('hint'), elHint ? elHint.className : 'n/a', paused, ctrlMode]; },
   get clueCount() { return clueCount; }, get won() { return won; },
-  get picked() { return CLUES.filter(c => c.taken).length; }, monMat, updateMonster, monSpot, monEdgeAng, MON, mon, startHunt, stalkStart, die, trail, get dead() { return dead; }, PROP_SITES, hangSway,  scene, cam, renderer, flash, THREE, ambient, hemi, moon, sky, trees, bushList, clumps, P, WORLD_R, FOREST_R, grassChunks, coverChunks, fernChunks, bushChunks, treeChunkCount, setCtrl, setCrouch, applyMode, get ctrlMode() { return ctrlMode; }, get ctrlPref() { return ctrlPref; }, get crouch() { return crouch; }, get crouchK() { return crouchK; }, get paused() { return paused; }, get running() { return running; }, swap, startSwap, SWAP_SEC, BATTERY_SEC, get diff() { return diff; }, setDiff, monStep, get vol() { return volLevel; }, setVol, get lightK() { return flash.intensity; } };
+  get picked() { return CLUES.filter(c => c.taken).length; }, monMat, updateMonster, monSpot, monEdgeAng, MON, mon, startHunt, stalkStart, die, trail, get dead() { return dead; }, PROP_SITES, hangSway,  scene, cam, renderer, flash, THREE, ambient, hemi, moon, sky, trees, bushList, clumps, P, WORLD_R, FOREST_R, grassChunks, coverChunks, fernChunks, bushChunks, treeChunkCount, setCtrl, setCrouch, applyMode, get ctrlMode() { return ctrlMode; }, get ctrlPref() { return ctrlPref; }, get crouch() { return crouch; }, get crouchK() { return crouchK; }, get paused() { return paused; }, get running() { return running; }, swap, startSwap, SWAP_SEC, BATTERY_SEC, get diff() { return diff; }, setDiff, monStep, get vol() { return volLevel; }, setVol, get lightK() { return flash.intensity; },
+  setPause, get paused() { return paused; }, get running() { return running; },
+  mapEl: MAP, takeMap, toggleMap, get mapOpen() { return mapOpen; }, drawMap,
+  pad, pollPad, setFocus, get focusOn() { return focusOn; }, get focusK() { return focusK; },
+  focusLight, beginRecharge, abortRecharge, interact, PROP_SITES, CAR, WORLD_R };
 frame();
