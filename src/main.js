@@ -2560,7 +2560,9 @@ canvas.addEventListener('click', (e) => {
   if (ray.intersectObject(car, true).length) win();
 });
 addEventListener('contextmenu', (e) => { if (ctrlMode === 'mouse') e.preventDefault(); });
-addEventListener('blur', () => { mouseDown = false; mRight = false; for (const k in keys) keys[k] = false; });
+addEventListener('blur', () => { resetInputs(); });
+addEventListener('pagehide', () => { resetInputs(); });
+document.addEventListener('pointercancel', () => { resetInputs(); }, true);
 
 /* ================= звук ================= */
 
@@ -2887,6 +2889,14 @@ let paused = false;
 let pauseAt = 0;
 const pauseEl = document.getElementById('pause');
 
+function resetInputs() {
+  stick.id = null; stick.active = false;
+  stick.ox = 0; stick.oy = 0; stick.x = 0; stick.y = 0;
+  look.id = null;
+  mouseDown = false; mRight = false;
+  for (const k in keys) keys[k] = false;
+}
+
 function setPause(v) {
   if (!running || paused === v) return;
   if (v && (dead || won)) return;
@@ -2895,10 +2905,7 @@ function setPause(v) {
   document.body.classList.toggle('paused', v);
   if (v) {
     pauseAt = performance.now();
-    stick.id = null; stick.active = false; stick.x = 0; stick.y = 0;
-    look.id = null;
-    mouseDown = false; mRight = false;
-    for (const k in keys) keys[k] = false;
+    resetInputs();
     if (locked()) { try { document.exitPointerLock(); } catch (err) {} }
     if (AC && AC.state === 'running') AC.suspend();
   } else {
@@ -2922,7 +2929,32 @@ addEventListener('keydown', (e) => {
     setPause(!paused);
   }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) setPause(true); });
+let autoPaused = false;
+/* Системная шторка (уведомления, быстрые настройки) отнимает видимость:
+   ставим паузу, но помечаем её как автоматическую — иначе после возврата
+   игра оставалась стоять до перезагрузки. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    resetInputs();
+    if (running && !paused && !dead && !won) { setPause(true); autoPaused = true; }
+  } else {
+    wakeUp();
+  }
+});
+
+function wakeUp() {
+  requestAnimationFrame(() => { resize(); });
+  if (!running) return;
+  goFullscreen();
+  if (autoPaused) {
+    autoPaused = false;
+    setTimeout(() => {
+      if (document.visibilityState === 'visible' && paused && !dead && !won) setPause(false);
+    }, 140);
+  } else if (AC && AC.state === 'suspended' && !paused) {
+    AC.resume();
+  }
+}
 
 const sensEl = document.getElementById('sens');
 const sensVal = document.getElementById('sensval');
@@ -3294,7 +3326,7 @@ function goFullscreen() {
     }
   } catch (e) {}
 }
-document.addEventListener('fullscreenchange', () => setTimeout(resize, 80));
+document.addEventListener('fullscreenchange', () => setTimeout(() => { resize(); syncCursor(); }, 80));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => resize());
 
 function begin() {

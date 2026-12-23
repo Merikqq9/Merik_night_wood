@@ -181,7 +181,7 @@
   #start{background:
       radial-gradient(128% 92% at 50% 4%,rgba(16,20,16,.30),rgba(2,3,2,.95) 56%),
       radial-gradient(62% 42% at 50% 106%,rgba(116,26,20,.20),transparent 72%),
-      repeating-linear-gradient(0deg,rgba(0,0,0,.34) 0 1px,rgba(0,0,0,0) 1px 3px),
+      repeating-linear-gradient(0deg,rgba(255,255,255,.020) 0 1px,rgba(255,255,255,0) 1px 6px),
       #040604;
     cursor:default;padding:18px}
   .card{display:none}
@@ -222,7 +222,7 @@
 
   #pause{background:
       radial-gradient(74% 62% at 50% 42%,rgba(9,12,9,.72),rgba(1,2,1,.96)),
-      repeating-linear-gradient(0deg,rgba(0,0,0,.30) 0 1px,rgba(0,0,0,0) 1px 3px)}
+      repeating-linear-gradient(0deg,rgba(255,255,255,.020) 0 1px,rgba(255,255,255,0) 1px 6px)}
   .pcard{position:relative;width:min(90vw,352px);padding:18px 18px 20px;text-align:left;
     border:1px solid rgba(205,218,205,.12);border-radius:0;
     background:linear-gradient(180deg,rgba(10,13,10,.9),rgba(5,7,5,.94));
@@ -254,7 +254,7 @@
   .deadcard .pbtn{width:auto}
   #dead{background:
       radial-gradient(80% 64% at 50% 46%,rgba(24,8,7,.6),rgba(0,0,0,.98)),
-      repeating-linear-gradient(0deg,rgba(0,0,0,.32) 0 1px,rgba(0,0,0,0) 1px 3px)}
+      repeating-linear-gradient(0deg,rgba(255,255,255,.020) 0 1px,rgba(255,255,255,0) 1px 6px)}
   .deadcard .ptitle{color:rgba(206,150,142,.5);justify-content:center}
   .deadcard .ptitle::after{display:none}
   .deadcard h2{letter-spacing:.22em;color:#efe7e0;
@@ -262,7 +262,7 @@
     animation:jolt 3.6s steps(1) infinite}
   #win{background:
       radial-gradient(78% 62% at 50% 46%,rgba(10,14,13,.7),rgba(0,0,0,.97)),
-      repeating-linear-gradient(0deg,rgba(0,0,0,.30) 0 1px,rgba(0,0,0,0) 1px 3px)}
+      repeating-linear-gradient(0deg,rgba(255,255,255,.020) 0 1px,rgba(255,255,255,0) 1px 6px)}
   #win .deadcard h2{animation:none;color:#e7ebe2;text-shadow:0 0 26px rgba(160,190,170,.16)}
   /* низкий экран: пауза в две колонки, чтобы влезала без прокрутки */
   @media (max-height:560px){
@@ -327,12 +327,11 @@
 </div>
 
 <button id="crouchbtn" aria-label="присесть">
-  <svg viewBox="0 0 24 24"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4L11 12.2V3z"/><rect x="6" y="18.2" width="12" height="2" rx="1"/></svg>
-  <svg class="i-go" viewBox="0 0 24 24"><path d="M4 11h9.6l-3.3-3.3 1.4-1.4L17.6 12l-5.9 5.7-1.4-1.4 3.3-3.3H4z"/></svg>
+  <svg viewBox="0 0 24 24"><path d="M11 2.6h2v11.9l3.7-3.7 1.4 1.4L12 20.2l-6.1-8 1.4-1.4 3.7 3.7V2.6z"/></svg>
 </button>
 
 <button id="flashbtn" aria-label="фонарь">
-  <svg viewBox="0 0 24 24"><path d="M9 2h6v3l-1 1v2.2l3.2 5.4A3 3 0 0 1 14.6 18H9.4a3 3 0 0 1-2.6-4.4L10 8.2V6L9 5V2zm3 17.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z"/></svg>
+  <svg viewBox="0 0 24 24"><path d="M8.4 6.6 2.6 3v18l5.8-3.6z" opacity=".4"/><path d="M15.2 7.1 9.6 5v14l5.6-2.1z"/><path d="M15.2 9.2h5.4a1.5 1.5 0 0 1 1.5 1.5v2.6a1.5 1.5 0 0 1-1.5 1.5h-5.4z"/><rect x="17.7" y="7.4" width="3.2" height="2.3" rx=".8"/></svg>
 </button>
 
 <button id="pausebtn" aria-label="пауза">
