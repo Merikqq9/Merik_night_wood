@@ -342,8 +342,57 @@ function cardGeo() {
 
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-renderer.shadowMap.enabled = true;
+
+/* ================= качество графики =================
+   cap — потолок pixel ratio (разрешение рендера, HUD не страдает),
+   grass/leaf — доля травы и листвы при генерации,
+   shadow — проход теней фонаря, canopy — тени крон деревьев. */
+const Q_PRESETS = {
+  low:  { cap: 0.9,  shadow: false, size: 512,  canopy: false, far: 42, fog: 0.054, grain: 0.13,  grass: 0.45, leaf: 0.5,  dust: 0.5 },
+  mid:  { cap: 1.15, shadow: true,  size: 512,  canopy: true,  far: 50, fog: 0.050, grain: 0.09,  grass: 0.7,  leaf: 0.75, dust: 0.8 },
+  high: { cap: 1.6,  shadow: true,  size: 1024, canopy: true,  far: 58, fog: 0.047, grain: 0.055, grass: 1,    leaf: 1,    dust: 1 },
+};
+const Q_NAME = { auto: 'авто', low: 'низкое', mid: 'среднее', high: 'высокое' };
+function qRead(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function qWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function detectTier() {
+  let gpu = '';
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
+  } catch (e) {}
+  const weak = /mali-[4t]\d|mali-g[1-5]\d|adreno \(tm\) [1-5]\d|powervr|videocore|swiftshader|llvmpipe|software|basic render/.test(gpu);
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 4;
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(innerWidth, innerHeight) < 820);
+  if (weak || cores <= 4 || mem <= 2) return 'low';
+  if (mobile || cores <= 6 || mem <= 4) return 'mid';
+  return 'high';
+}
+let qPref = qRead('nf_q', 'auto');
+let qTier = Q_PRESETS[qPref] ? qPref : detectTier();
+if (!Q_PRESETS[qPref]) qPref = 'auto';
+const Q = Object.assign({}, Q_PRESETS[qTier]);
+let qScale = 1, qDirty = true, qFrames = 0, qSince = 0, qStreak = 0, qFps = 60, qMark = performance.now();
+/* потолок не только по dpr, но и по числу пикселей:
+   на планшете 2560x1600 ratio 1.6 даёт 10 млн пикселей — это убивает слабый GPU */
+function qRatio(W, H) {
+  const dpr = window.devicePixelRatio || 1;
+  let r = Math.min(dpr, Q.cap) * qScale;
+  const w = W || renderer.domElement.clientWidth || innerWidth;
+  const h = H || renderer.domElement.clientHeight || innerHeight;
+  const maxPx = qTier === 'low' ? 900000 : qTier === 'mid' ? 1600000 : 3200000;
+  if (w > 0 && h > 0 && w * h * r * r > maxPx) r = Math.sqrt(maxPx / (w * h));
+  return Math.max(0.4, r);
+}
+let qReady = false;
+function qApplyRatio() {
+  renderer.setPixelRatio(qRatio());
+  if (qReady) resize(); else qDirty = true;
+}
+qApplyRatio();
+renderer.shadowMap.enabled = Q.shadow;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
@@ -552,7 +601,7 @@ const VAR2 = 2;
 const trunkGeos = [buildTrunkGeo(), buildTrunkGeo()];
 const canopyGeos = [buildCanopyGeo(), buildCanopyGeo()];
 const cardG = cardGeo();
-const LC = 34;
+const LC = Math.max(14, Math.round(34 * Q.leaf));
 
 /* дерево целиком живёт в чанке: ствол, крона и листовые карточки */
 const TREE_CELL = 20;
@@ -1693,7 +1742,7 @@ for (let i = 0; i < 1600; i++) {
 let grassChunks, coverChunks, fernChunks, bushChunks;
 
 {
-  const N = 46000;
+  const N = Math.round(46000 * Q.grass);
   const items = [];
   for (let i = 0; i < N; i++) {
     let x, z;
@@ -1714,7 +1763,7 @@ let grassChunks, coverChunks, fernChunks, bushChunks;
 
 /* сплошной низкий покров между пятнами травы */
 {
-  const N = 21000;
+  const N = Math.round(21000 * Q.grass);
   const items = [];
   for (let i = 0; i < N; i++) {
     const a = rnd() * TAU, r = Math.sqrt(rnd()) * (WORLD_R - 1);
@@ -1734,7 +1783,7 @@ const fernMat = new THREE.MeshStandardMaterial({
 makeWind(fernMat, 0.13, 0.7);
 
 {
-  const N = 3200;
+  const N = Math.round(3200 * Math.max(0.5, Q.grass));
   const items = [];
   for (let i = 0; i < N; i++) {
     const c = clumps[(rnd() * clumps.length) | 0];
@@ -2726,6 +2775,33 @@ flash.shadow.normalBias = 0.03;
 flash.position.set(0.04, -0.1, -0.02);
 cam.add(flash);
 
+/* применяем пресет: тени, дальность, туман */
+function applyQuality() {
+  if (flash.shadow.mapSize.x !== Q.size) {
+    flash.shadow.mapSize.set(Q.size, Q.size);
+    if (flash.shadow.map) { flash.shadow.map.dispose(); flash.shadow.map = null; }
+  }
+  renderer.shadowMap.enabled = Q.shadow;
+  flash.castShadow = Q.shadow;
+  const want = Q.shadow ? (qTier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap) : THREE.BasicShadowMap;
+  if (renderer.shadowMap.type !== want) {
+    renderer.shadowMap.type = want;
+    scene.traverse(o => {
+      const m = o.material;
+      if (!m) return;
+      if (Array.isArray(m)) m.forEach(x => { x.needsUpdate = true; });
+      else m.needsUpdate = true;
+    });
+  }
+  scene.traverse(o => { if (o.isInstancedMesh && o.name === 'canopy') o.castShadow = Q.canopy; });
+  cam.far = Q.far;
+  cam.updateProjectionMatrix();
+  scene.fog.density = Q.fog;
+  renderer.shadowMap.needsUpdate = true;
+  qDirty = true;
+}
+applyQuality();
+
 const flashTarget = new THREE.Object3D();
 flashTarget.position.set(0.01, -0.66, -18);
 cam.add(flashTarget);
@@ -2738,7 +2814,7 @@ cam.add(spill);
 
 /* ================= пыль ================= */
 
-const DUST_N = 320;
+const DUST_N = Math.round(320 * Q.dust);
 const dustPos = new Float32Array(DUST_N * 3);
 const dustVel = new Float32Array(DUST_N * 3);
 for (let i = 0; i < DUST_N; i++) {
@@ -2801,18 +2877,22 @@ function updateHud(now) {
 
 const grain = document.getElementById('grain');
 const gctx = grain.getContext('2d');
-const GW = 160, GH = 260;
+const GW = qTier === 'low' ? 112 : 160, GH = qTier === 'low' ? 182 : 260;
 grain.width = GW; grain.height = GH;
 let grainT = 0;
 const gimg = gctx.createImageData(GW, GH);
+let gSeed = 1337;
 function drawGrain(t) {
-  if (t - grainT < 0.055) return;
+  if (t - grainT < Q.grain) return;
   grainT = t;
   const d = gimg.data;
+  const boost = dead ? 1 + Math.max(0, 1 - kill.t / 1.35) * 3.4 : 1;
   for (let i = 0; i < d.length; i += 4) {
-    const v = Math.random() * 255;
+    gSeed = (gSeed * 1103515245 + 12345) & 0x7fffffff;
+    const v = (gSeed >>> 15) & 255;
     d[i] = d[i + 1] = d[i + 2] = v;
-    const a = (22 + Math.random() * 30) * (dead ? 1 + Math.max(0, 1 - kill.t / 1.35) * 3.4 : 1);
+    gSeed = (gSeed * 1103515245 + 12345) & 0x7fffffff;
+    const a = (22 + ((gSeed >>> 16) & 31)) * boost;
     d[i + 3] = a > 232 ? 232 : a;
   }
   gctx.putImageData(gimg, 0, 0);
@@ -2833,6 +2913,7 @@ function canvasBox() {
 }
 function resize() {
   const [W, H] = canvasBox();
+  renderer.setPixelRatio(qRatio(W, H));
   renderer.setSize(W, H, false);
   const asp = W / H;
   const tanHalf = Math.tan(FRAME_FOV * Math.PI / 360) * Math.min(1, H / W);
@@ -2844,6 +2925,7 @@ function resize() {
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 120));
 resize();
+qReady = true;
 
 /* ================= переключатель ================= */
 
@@ -3031,6 +3113,29 @@ for (const b of document.querySelectorAll('button[data-diff]')) {
 }
 syncDiff();
 
+/* ================= выбор качества ================= */
+function syncQuality() {
+  for (const b of document.querySelectorAll('button[data-q]')) b.classList.toggle('on', b.dataset.q === qPref);
+  const out = document.getElementById('qval');
+  if (out) {
+    const nm = qPref === 'auto' ? 'авто · ' + Q_NAME[qTier] : Q_NAME[qTier];
+    out.textContent = nm + (qFps >= 1 ? ' · ' + qFps + ' fps' : '');
+  }
+}
+function setQuality(v) {
+  qPref = Q_PRESETS[v] ? v : 'auto';
+  qWrite('nf_q', qPref);
+  qTier = qPref === 'auto' ? detectTier() : qPref;
+  Object.assign(Q, Q_PRESETS[qTier]);
+  Q.grain = Q_PRESETS[qTier].grain;
+  qScale = 1;
+  qApplyRatio();
+  applyQuality();
+  syncQuality();
+}
+for (const b of document.querySelectorAll('button[data-q]')) tap(b, () => setQuality(b.dataset.q));
+syncQuality();
+
 const volEl = document.getElementById('vol');
 const volValEl = document.getElementById('volval');
 if (volEl) {
@@ -3111,7 +3216,7 @@ const clock = new THREE.Clock();
 let prevStepSin = 0;
 let surfT = 0;
 let running = false;
-let frameAcc = 0, frameN = 0, lowCount = 0;
+let audT = 0;
 let hudAcc = 0;
 
 function frame() {
@@ -3120,7 +3225,7 @@ function frame() {
   const t = clock.elapsedTime;
   wind.value = t;
 
-  if (paused) { renderer.render(scene, cam); return; }
+  if (paused) { if (qDirty) { renderer.render(scene, cam); qDirty = false; } return; }
 
   if (won) { renderer.render(scene, cam); drawGrain(t); return; }
 
@@ -3269,7 +3374,11 @@ function frame() {
 
   updateMonster(dt, t);
 
-  if (windFilter) windFilter.frequency.value = 340 + 260 * (0.5 + 0.5 * Math.sin(t * 0.19)) + 70 * Math.sin(t * 1.3);
+  audT += dt;
+  if (audT > 0.12) {
+    audT = 0;
+    if (windFilter) windFilter.frequency.value = 340 + 260 * (0.5 + 0.5 * Math.sin(t * 0.19)) + 70 * Math.sin(t * 1.3);
+  }
 
   renderer.render(scene, cam);
   drawGrain(t);
@@ -3291,19 +3400,23 @@ function frame() {
     if (elRec) elRec.style.opacity = (Math.floor(now / 500) % 2) ? '0.25' : '1';
   }
 
-  frameAcc += dt; frameN++;
-  if (frameN >= 45) {
-    const avg = frameAcc / frameN;
-    if (avg > 0.026) {
-      lowCount++;
-      if (lowCount === 2) renderer.setPixelRatio(1);
-      if (lowCount === 3) {
-        flash.shadow.mapSize.set(512, 512);
-        if (flash.shadow.map) { flash.shadow.map.dispose(); flash.shadow.map = null; }
-      }
-      renderer.shadowMap.needsUpdate = true;
-    } else lowCount = 0;
-    frameAcc = 0; frameN = 0;
+  /* авто-масштаб: режем разрешение, пока не станет 40+ fps */
+  /* fps считаем по реальному времени, а не по dt: dt обрезан нулём-пятью */
+  qFrames++;
+  qSince = (performance.now() - qMark) / 1000;
+  if (qSince >= 0.8) {
+    const fps = qFrames / qSince;
+    qFps = Math.round(fps);
+    if (qPref === 'auto') {
+      if (fps < 34 && qScale > 0.56) {
+        qScale = Math.max(0.55, qScale - 0.14); qApplyRatio(); qStreak = 0;
+      } else if (fps > 55 && qScale < 1) {
+        if (++qStreak >= 3) { qScale = Math.min(1, qScale + 0.06); qApplyRatio(); qStreak = 0; }
+      } else qStreak = 0;
+      if (fps < 24 && Q.shadow && qScale <= 0.56) { Q.shadow = false; applyQuality(); }
+    }
+    if (pauseEl && pauseEl.classList.contains('on')) syncQuality();
+    qMark = performance.now(); qFrames = 0; qSince = 0;
   }
 }
 
@@ -3356,7 +3469,7 @@ if (new URLSearchParams(location.search).get('auto') === '1') {
 
 applyMode();
 clueHud();
-window.__dbg = { setKillCard(v) { killCard = !!v; }, get monArmed() { return monArmed; }, get monDelay() { return monDelay; }, LAYOUTS, applyLayout, get layoutIdx() { return layoutIdx; }, CLUES, CAR, car, takeClue, nearClue, win, trackText, updateQuest,
+window.__dbg = { get qPref() { return qPref; }, get qTier() { return qTier; }, get qScale() { return qScale; }, get qFps() { return qFps; }, get Q() { return Q; }, setQuality, get info() { return renderer.info.render; }, get tris() { return renderer.info.render.triangles; }, setKillCard(v) { killCard = !!v; }, get monArmed() { return monArmed; }, get monDelay() { return monDelay; }, LAYOUTS, applyLayout, get layoutIdx() { return layoutIdx; }, CLUES, CAR, car, takeClue, nearClue, win, trackText, updateQuest,
   get dbgHint() { return [!!elHint, elHint === document.getElementById('hint'), elHint ? elHint.className : 'n/a', paused, ctrlMode]; },
   get clueCount() { return clueCount; }, get won() { return won; },
   get picked() { return CLUES.filter(c => c.taken).length; }, monMat, updateMonster, monSpot, monEdgeAng, MON, mon, startHunt, stalkStart, die, trail, get dead() { return dead; }, PROP_SITES, hangSway,  scene, cam, renderer, flash, THREE, ambient, hemi, moon, sky, trees, bushList, clumps, P, WORLD_R, FOREST_R, grassChunks, coverChunks, fernChunks, bushChunks, treeChunkCount, setCtrl, setCrouch, applyMode, get ctrlMode() { return ctrlMode; }, get ctrlPref() { return ctrlPref; }, get crouch() { return crouch; }, get crouchK() { return crouchK; }, get paused() { return paused; }, get running() { return running; }, swap, startSwap, SWAP_SEC, BATTERY_SEC, get diff() { return diff; }, setDiff, monStep, get vol() { return volLevel; }, setVol, get lightK() { return flash.intensity; } };
