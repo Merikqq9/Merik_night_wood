@@ -10,7 +10,7 @@ if 'windowLayoutInDisplayCutoutMode' in s:
     print('already patched')
     sys.exit(0)
 
-m = re.search(r'<style name="AppTheme\.NoActionBar">.*?(</style>)', s, re.S)
+m = re.search(r'<style name="AppTheme\.NoActionBar"[^>]*>.*?(</style>)', s, re.S)
 if not m:
     print('AppTheme.NoActionBar not found')
     sys.exit(1)
