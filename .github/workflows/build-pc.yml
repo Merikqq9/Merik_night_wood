@@ -1,0 +1,48 @@
+name: Build PC
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "night-forest-pc.zip"
+      - ".github/workflows/build-pc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Extract PC game archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path pc | Out-Null
+          Expand-Archive -LiteralPath night-forest-pc.zip -DestinationPath pc -Force
+          if (!(Test-Path "pc/package.json")) { throw "package.json was not found in the archive root" }
+          if (!(Test-Path "pc/main.js")) { throw "main.js was not found in the archive root" }
+          if (!(Test-Path "pc/www/index.html")) { throw "www/index.html was not found in the archive" }
+
+      - name: Install Electron build tools
+        working-directory: pc
+        run: npm install --no-audit --no-fund --save-dev electron electron-builder
+
+      - name: Build Windows portable executable
+        working-directory: pc
+        run: npm run dist
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: night-forest-pc
+          path: pc/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
