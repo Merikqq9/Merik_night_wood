@@ -17,9 +17,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Install Capacitor
-        run: npm install --no-audit --no-fund @capacitor/cli@6 @capacitor/core@6 @capacitor/android@6
-      - name: Add Android platform
+      - name: Android SDK 34
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0"
+      - name: Capacitor
+        run: npm install --no-audit --no-fund @capacitor/cli@6.2.2 @capacitor/core@6.2.2 @capacitor/android@6.2.2
+      - name: Android platform
         run: npx cap add android
       - name: Sync web assets
         run: npx cap sync android

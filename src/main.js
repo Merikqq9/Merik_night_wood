@@ -1614,8 +1614,8 @@ function updateQuest(dt, t) {
 }
 
 const againWin = document.getElementById('again2');
-if (againWin) againWin.addEventListener('click', (e) => { e.stopPropagation(); restartGame(); });
-if (elUse) elUse.addEventListener('click', (e) => { e.stopPropagation(); if (readyWin && !won && !dead) win(); else takeClue(); });
+tap(againWin, restartGame);
+tap(elUse, () => { if (readyWin && !won && !dead) win(); else takeClue(); });
 
 /* ================= ветер ================= */
 
@@ -2174,6 +2174,7 @@ function die() {
   dead = true;
   paused = false;
   if (pauseEl) pauseEl.classList.remove('on');
+  document.body.classList.remove('paused');
   MON.state = 'dead';
   MON.fade = 1; MON.show = 1; MON.vel = 0;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
@@ -2203,7 +2204,7 @@ function die() {
 }
 
 const againBtn = document.getElementById('again');
-if (againBtn) againBtn.addEventListener('click', (e) => { e.stopPropagation(); restartGame(); });
+tap(againBtn, restartGame);
 
 function poseMonster(dt, t) {
   if (MON.state === 'dead') MON.show = killCard ? 0 : 1;
@@ -2448,6 +2449,19 @@ let mRight = false;
 /* ================= ввод ================= */
 
 const keys = {};
+
+/* нажатие по кнопке: pointerdown, а не click.
+   click браузер шлёт только для ПЕРВОГО пальца, поэтому при ходьбе
+   джойстиком остальные кнопки не срабатывали. pointerdown приходит
+   от каждого пальца независимо. */
+function tap(el, fn) {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    fn(e);
+  }, { passive: false });
+}
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.repeat) return;
@@ -2860,7 +2874,7 @@ function startSwap() {
   clickSound();
 }
 
-if (elBatBtn) elBatBtn.addEventListener('click', (e) => { e.stopPropagation(); startSwap(); });
+tap(elBatBtn, startSwap);
 
 /* ================= пауза ================= */
 
@@ -2873,6 +2887,7 @@ function setPause(v) {
   if (v && (dead || won)) return;
   paused = v;
   if (pauseEl) pauseEl.classList.toggle('on', v);
+  document.body.classList.toggle('paused', v);
   if (v) {
     pauseAt = performance.now();
     stick.id = null; stick.active = false; stick.x = 0; stick.y = 0;
@@ -2890,9 +2905,9 @@ function setPause(v) {
 }
 
 const pauseBtn = document.getElementById('pausebtn');
-if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); setPause(true); });
+tap(pauseBtn, () => setPause(true));
 const resumeBtn = document.getElementById('resume');
-if (resumeBtn) resumeBtn.addEventListener('click', (e) => { e.stopPropagation(); setPause(false); });
+tap(resumeBtn, () => setPause(false));
 let lockLostAt = 0;
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -2954,7 +2969,7 @@ function setCtrl(p) {
   applyMode();
 }
 
-if (segEl) segEl.addEventListener('click', (e) => {
+if (segEl) tap(segEl, (e) => {
   const b = e.target.closest('button[data-ctrl]');
   if (b) setCtrl(b.dataset.ctrl);
 });
@@ -2975,7 +2990,7 @@ function setDiff(v) {
   }
 }
 for (const b of document.querySelectorAll('button[data-diff]')) {
-  b.addEventListener('click', (e) => { e.stopPropagation(); setDiff(b.dataset.diff); });
+  tap(b, () => setDiff(b.dataset.diff));
 }
 syncDiff();
 
@@ -2996,12 +3011,12 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 const crouchBtn = document.getElementById('crouchbtn');
-if (crouchBtn) crouchBtn.addEventListener('click', (e) => { e.stopPropagation(); setCrouch(!crouch); });
+tap(crouchBtn, () => setCrouch(!crouch));
 
 const flamp2 = document.getElementById('flamp2');
 if (flamp2) {
   flamp2.textContent = P.flashOn ? 'вкл' : 'выкл';
-  flamp2.addEventListener('click', (e) => { e.stopPropagation(); toggleFlash(); });
+  tap(flamp2, toggleFlash);
 }
 
 /* ================= рестарт на месте ================= */
@@ -3275,7 +3290,7 @@ addEventListener('keydown', (e) => {
   if (!running && (e.code === 'Enter' || e.code === 'Space')) begin();
 });
 const fb = document.getElementById('flashbtn');
-if (fb) fb.addEventListener('click', (e) => { e.stopPropagation(); toggleFlash(); });
+tap(fb, toggleFlash);
 
 if (new URLSearchParams(location.search).get('auto') === '1') {
   running = true;
