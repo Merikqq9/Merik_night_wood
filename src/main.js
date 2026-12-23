@@ -2822,10 +2822,15 @@ const FRAME_FOV = 86;
 /* 86° всегда приходится на длинную сторону экрана:
    фокусное в пикселях одинаково в портрете и в ландшафте,
    поэтому мир и пятно фонаря одного размера на экране. */
+function canvasBox() {
+  const r = canvas.getBoundingClientRect();
+  const vv = window.visualViewport;
+  let W = r.width, H = r.height;
+  if (!(W > 2) || !(H > 2)) { W = (vv && vv.width) || innerWidth; H = (vv && vv.height) || innerHeight; }
+  return [Math.max(1, Math.round(W)), Math.max(1, Math.round(H))];
+}
 function resize() {
-  const W = Math.max(1, innerWidth), H = Math.max(1, innerHeight);
-  const fr = document.getElementById('frame');
-  if (fr) { fr.style.width = W + 'px'; fr.style.height = H + 'px'; }
+  const [W, H] = canvasBox();
   renderer.setSize(W, H, false);
   const asp = W / H;
   const tanHalf = Math.tan(FRAME_FOV * Math.PI / 360) * Math.min(1, H / W);
@@ -3273,9 +3278,29 @@ function frame() {
 /* ================= старт ================= */
 
 const startEl = document.getElementById('start');
+function goFullscreen() {
+  try {
+    const d = document.documentElement;
+    if (!document.fullscreenElement && d.requestFullscreen) {
+      const pr = d.requestFullscreen({ navigationUI: 'hide' });
+      if (pr && pr.catch) pr.catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
+    if (SB) {
+      SB.setOverlaysWebView({ overlay: true });
+      SB.hide();
+    }
+  } catch (e) {}
+}
+document.addEventListener('fullscreenchange', () => setTimeout(resize, 80));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => resize());
+
 function begin() {
   if (running) return;
   running = true;
+  goFullscreen();
   startEl.classList.add('gone');
   initAudio();
   applyVol();
