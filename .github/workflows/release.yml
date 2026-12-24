@@ -25,6 +25,6 @@ jobs:
       - name: Android release
         run: |
           gh release create v1.0.0-android NightForest.apk \
-            --target 367bbb6dc2d1ebb9f105c97774a1f333e4e24a53 \
+            --target "$GITHUB_SHA" \
             --title "Ночной лес: Обратный след 1.0.0 (Android)" \
             --notes "APK для Android. Если старая версия игры уже установлена, сначала удалите её."
