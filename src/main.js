@@ -1742,6 +1742,14 @@ function toggleMap(force) {
   if (mapOpen) { resetInputs(); drawMap(); }
 }
 
+if (mapEl) {
+  mapEl.addEventListener('pointerdown', (e) => {
+    if (!mapOpen) return;
+    e.preventDefault(); e.stopPropagation();
+    toggleMap(false);
+  }, { passive: false });
+}
+
 function drawMap() {
   if (!mapOpen || !mapCv) return;
   const w = mapCv.clientWidth || 300, h = mapCv.clientHeight || 300;
@@ -2702,59 +2710,120 @@ addEventListener('keyup', (e) => {
 });
 addEventListener('blur', () => { setFocus(false); abortRecharge(); });
 
-/* ================= геймпад ================= */
-const pad = { on: false, id: '', lx: 0, ly: 0, rx: 0, ry: 0, run: false, focus: false, focusPrev: false, charge: false, prev: {} };
+/* ================= геймпад =================
+   Раскладка: левый стик — ходьба, правый — осмотр, A/X — действие,
+   B — присед, Y — карта, RT (держать) — узкий луч, LB (держать) — зарядка,
+   RB — бег, start — пауза. */
+const pad = {
+  on: false, id: '', idx: -1, axN: 0, map: '',
+  lx: 0, ly: 0, rx: 0, ry: 0, run: false,
+  focus: false, focusPrev: false, charge: false,
+  cal: { lx: 0, ly: 0, rx: 0, ry: 0 },
+  lockRT: false, lockLB: false, rtV: 0, lbV: 0,
+  prev: [],
+};
+const elPadVal = document.getElementById('padval');
+let padSyncT = 0;
+
+function padSync() {
+  if (!elPadVal) return;
+  if (!pad.on) { elPadVal.textContent = 'не подключён'; elPadVal.classList.remove('on'); return; }
+  const f = (v) => (v < -0.005 ? '' : '+') + v.toFixed(2);
+  elPadVal.textContent = pad.map + (pad.axN !== 4 ? ' ' + pad.axN + 'o' : '')
+    + ' · RT ' + pad.rtV.toFixed(2) + ' · ' + f(pad.rx) + '/' + f(pad.ry);
+  elPadVal.classList.toggle('on', pad.focus);
+}
+
 function padDrop() {
-  pad.on = false;
+  pad.on = false; pad.idx = -1; pad.id = ''; pad.axN = 0; pad.map = '';
   pad.lx = pad.ly = pad.rx = pad.ry = 0;
   pad.run = false; pad.focus = false; pad.focusPrev = false; pad.charge = false;
+  pad.rtV = pad.lbV = 0; pad.prev = [];
+  pad.lockRT = false; pad.lockLB = false;
   setFocus(false);
+  padSync();
 }
+
 function padDz(v) {
   const a = Math.abs(v || 0);
-  if (a < 0.16) return 0;
-  return ((a - 0.16) / 0.84) * Math.sign(v);
+  if (a < 0.14) return 0;
+  return ((a - 0.14) / 0.86) * Math.sign(v);
 }
-function padBuzz(ms, strong) {
-  try {
-    const list = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const g of list) {
-      if (!g || !g.connected || !g.vibrationActuator) continue;
-      g.vibrationActuator.playEffect('dual-rumble', {
-        duration: ms || 130, strongMagnitude: strong === undefined ? 0.55 : strong, weakMagnitude: 0.35,
-      });
-    }
-  } catch (e) {}
+function padAx(g, i) { const v = g.axes && g.axes[i]; return typeof v === 'number' && isFinite(v) ? v : 0; }
+function padV(g, i) {
+  const b = g.buttons && g.buttons[i];
+  if (!b) return 0;
+  const v = typeof b.value === 'number' ? b.value : 0;
+  const w = Math.max(v, b.pressed ? 1 : 0);
+  return w > 1 ? 1 : (w < 0 ? 0 : w);
 }
+function padStart(g) {
+  pad.on = true;
+  pad.id = g.id || '';
+  pad.idx = g.index;
+  pad.axN = g.axes ? g.axes.length : 0;
+  pad.map = g.mapping === 'standard' ? 'std' : 'raw';
+  pad.prev = [];
+  /* стик, отжатый в момент подключения, принимаем за центр, а не за наклон */
+  const calm = (v) => (Math.abs(v) < 0.35 ? v : 0);
+  pad.cal = { lx: calm(padAx(g, 0)), ly: calm(padAx(g, 1)), rx: calm(padAx(g, 2)), ry: calm(padAx(g, 3)) };
+  /* триггер, зажатый при подключении, считаем залипшим: иначе узкий луч
+     включается сам при входе в игру */
+  pad.lockRT = padV(g, 7) > 0.35;
+  pad.lockLB = padV(g, 4) > 0.35;
+  padSync();
+}
+
 function pollPad(dt) {
   const list = navigator.getGamepads ? navigator.getGamepads() : null;
   if (!list) return;
   let g = null;
   for (const it of list) { if (it && it.connected) { g = it; break; } }
   if (!g) { if (pad.on) padDrop(); return; }
-  if (!pad.on) { pad.on = true; pad.id = g.id || ''; }
-  pad.lx = padDz(g.axes[0]); pad.ly = padDz(g.axes[1]);
-  pad.rx = padDz(g.axes[2]); pad.ry = padDz(g.axes[3]);
-  const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
-  if (b(14)) pad.lx = -1;
-  if (b(15)) pad.lx = 1;
-  if (b(12)) pad.ly = -1;
-  if (b(13)) pad.ly = 1;
-  const press = (i) => b(i) && !pad.prev[i];
-  pad.run = b(7) || b(5);
-  pad.focus = b(6) || b(4);
+  if (!pad.on || pad.idx !== g.index) padStart(g);
+
+  const k = ['lx', 'ly', 'rx', 'ry'];
+  const raw = [padAx(g, 0), padAx(g, 1), padAx(g, 2), padAx(g, 3)];
+  for (let i = 0; i < 4; i++) {
+    const d = raw[i] - pad.cal[k[i]];
+    if (Math.abs(d) < 0.07) pad.cal[k[i]] += d * Math.min(1, dt * 1.6);
+  }
+  pad.lx = padDz(raw[0] - pad.cal.lx);
+  pad.ly = padDz(raw[1] - pad.cal.ly);
+  pad.rx = padDz(raw[2] - pad.cal.rx);
+  pad.ry = padDz(raw[3] - pad.cal.ry);
+  if (padV(g, 14) > 0.5) pad.lx = -1;
+  if (padV(g, 15) > 0.5) pad.lx = 1;
+  if (padV(g, 12) > 0.5) pad.ly = -1;
+  if (padV(g, 13) > 0.5) pad.ly = 1;
+
+  const rt = padV(g, 7), lb = padV(g, 4);
+  if (pad.lockRT && rt < 0.15) pad.lockRT = false;
+  if (pad.lockLB && lb < 0.15) pad.lockLB = false;
+  pad.rtV = rt; pad.lbV = lb;
+
+  const press = (i) => padV(g, i) > 0.5 && (pad.prev[i] || 0) <= 0.5;
+  pad.run = padV(g, 5) > 0.5;
   if (press(9)) setPause(!paused);
   if (press(3) || press(8)) toggleMap();
   if (press(1)) setCrouch(!crouch);
-  if (press(0)) interact();
-  /* зарядку и луч отпускаем только если их держал именно геймпад:
-     иначе pollPad каждую секунду сбрасывал бы клавиатуру */
-  if (b(2)) { beginRecharge(); pad.charge = true; }
+  if (press(0) || press(2)) interact();
+
+  /* LB держать — идёт зарядка; отпустил — прогресс сброшен */
+  if (!pad.lockLB && lb > 0.5) { beginRecharge(); pad.charge = true; }
   else if (pad.charge) { pad.charge = false; abortRecharge(); }
+
+  /* RT держать — узкий луч; отпустил — широкий */
+  pad.focus = !pad.lockRT && rt > 0.35;
   if (pad.focus) setFocus(true);
   else if (pad.focusPrev) setFocus(false);
   pad.focusPrev = pad.focus;
-  for (let i = 0; i < 16; i++) pad.prev[i] = b(i);
+
+  pad.prev = [];
+  for (let i = 0; i < 17; i++) pad.prev[i] = padV(g, i);
+
+  padSyncT += dt;
+  if (padSyncT > 0.12) { padSyncT = 0; padSync(); }
 }
 const stick = { id: null, ox: 0, oy: 0, x: 0, y: 0, active: false };
 const look = { id: null, x: 0, y: 0 };
@@ -3308,14 +3377,55 @@ function setPause(v) {
 }
 
 const pauseBtn = document.getElementById('pausebtn');
-tap(pauseBtn, () => setPause(true));
+/* На сенсоре кнопка паузы двойная: короткое касание ставит паузу,
+   удержание открывает карту, повторное касание при открытой карте — закрывает. */
+let pauseHoldT = 0;
+let pauseHoldDone = false;
+if (pauseBtn) {
+  pauseBtn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    if (mapOpen) { toggleMap(false); return; }
+    if (paused) return;
+    pauseHoldDone = false;
+    if (pauseHoldT) clearTimeout(pauseHoldT);
+    pauseHoldT = setTimeout(() => {
+      pauseHoldT = 0;
+      pauseHoldDone = true;
+      toggleMap(true);
+      if (!mapOpen) { pauseHoldDone = false; setPause(true); }
+      else if (navigator.vibrate) { try { navigator.vibrate(16); } catch (err) {} }
+    }, 430);
+  }, { passive: false });
+  const pauseUp = () => {
+    if (!pauseHoldT) return;
+    clearTimeout(pauseHoldT);
+    pauseHoldT = 0;
+    if (!pauseHoldDone) setPause(true);
+    pauseHoldDone = false;
+  };
+  pauseBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); pauseUp(); });
+  pauseBtn.addEventListener('pointercancel', () => {
+    if (pauseHoldT) { clearTimeout(pauseHoldT); pauseHoldT = 0; }
+    pauseHoldDone = false;
+  });
+}
 const resumeBtn = document.getElementById('resume');
-tap(resumeBtn, () => setPause(false));
+tap(resumeBtn, () => { if (menuSet) { closeMenuPanel(); return; } setPause(false); });
+tap(document.getElementById('restart'), () => restartFromPause());
+
+function restartFromPause() {
+  if (!running) return;
+  paused = false;
+  if (pauseEl) pauseEl.classList.remove('on');
+  document.body.classList.remove('paused');
+  restartGame();
+}
 let lockLostAt = 0;
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
-    if (!running) return;
+    if (!running) { if (menuSet) closeMenuPanel(); return; }
     if (mapOpen) { toggleMap(false); return; }
     if (e.code === 'Escape' && performance.now() - lockLostAt < 150) return;
     setPause(!paused);
@@ -3361,7 +3471,7 @@ if (sensEl) {
 }
 const dotEl = document.getElementById('dot');
 function syncCursor() {
-  const on = ctrlMode === 'mouse' && running && !paused && !dead && !won;
+  const on = (ctrlMode === 'mouse' || pad.on) && running && !paused && !dead && !won;
   if (dotEl) dotEl.classList.toggle('on', on);
   document.body.classList.toggle('syscur', on);
 }
@@ -3405,6 +3515,7 @@ if (segEl) tap(segEl, (e) => {
 
 /* уровень: с монстром или без */
 function syncDiff() {
+  if (typeof menuDiffLabel === 'function') menuDiffLabel();
   for (const b of document.querySelectorAll('button[data-diff]')) {
     b.classList.toggle('on', b.dataset.diff === diff);
   }
@@ -3504,6 +3615,7 @@ function restartGame() {
   dead = false;
   paused = false;
   if (pauseEl) pauseEl.classList.remove('on');
+  document.body.classList.remove('paused');
   clueCount = 0;
   for (const c of CLUES) { c.taken = false; c.mesh.visible = true; }
   clueHud();
@@ -3565,6 +3677,7 @@ function frame() {
   wind.value = t;
 
   pollPad(dt);
+  if (!running) menuIdle(dt, t);
 
   if (paused) { if (qDirty) { renderer.render(scene, cam); qDirty = false; } return; }
 
@@ -3596,8 +3709,8 @@ function frame() {
     if (keys.KeyD || keys.ArrowRight) ix += 1;
     if (pad.on) {
       ix += pad.lx; iz += pad.ly;
-      if (Math.abs(pad.rx) > 0.02) P.yaw -= pad.rx * 2.3 * lookSens * dt;
-      if (Math.abs(pad.ry) > 0.02) P.pitch = clamp(P.pitch - pad.ry * 1.7 * lookSens * dt, -1.05, 0.9);
+      if (Math.abs(pad.rx) > 0.02) P.yaw -= pad.rx * 2.6 * lookSens * dt;
+      if (Math.abs(pad.ry) > 0.02) P.pitch = clamp(P.pitch - pad.ry * 1.9 * lookSens * dt, -1.05, 0.9);
     }
   }
   const mag = Math.min(Math.hypot(ix, iz), 1);
@@ -3782,6 +3895,110 @@ function frame() {
 /* ================= старт ================= */
 
 const startEl = document.getElementById('start');
+
+/* ================= главное меню: доски ================= */
+let menuT = 0;
+const MP = { x: 7.2, z: 2.6, tx: 0.4, tz: 10.6 };
+function menuIdle(dt, t) {
+  menuT += Math.min(dt, 0.05);
+  const k = menuT;
+  P.x = START_POSE.x + Math.sin(k * 0.055) * 1.5 + Math.sin(k * 0.021) * 0.9;
+  P.z = START_POSE.z + Math.cos(k * 0.047) * 1.2;
+  P.yaw = START_POSE.yaw + Math.sin(k * 0.088) * 0.3 + Math.sin(k * 0.031) * 0.16;
+  const por = innerHeight > innerWidth;
+  /* меню смотрит на машину у края леса */
+  const mx = MP.x + Math.sin(k * 0.05) * 0.55, mz = MP.z + Math.cos(k * 0.043) * 0.4;
+  const dx = MP.tx - mx, dz = MP.tz - mz;
+  P.x = mx; P.z = mz;
+  P.yaw = Math.atan2(-dx, -dz) + Math.sin(k * 0.081) * 0.05 + Math.sin(k * 0.027) * 0.025;
+  P.pitch = -0.15 + Math.sin(k * 0.062) * 0.022;
+  ambient.intensity = 3.6;
+  hemi.intensity = 1.7;
+  moon.intensity = 2.1;
+  scene.fog.density = Q.fog * 0.55;
+  P.battery = 1;
+  P.flashOn = true;
+  P.idle = 1;
+  /* до старта игровой цикл не двигает камеру — ставим её сами и рисуем кадр */
+  rig.position.set(P.x, EYE, P.z);
+  rig.rotation.set(0, P.yaw, 0);
+  cam.rotation.set(P.pitch, 0, 0);
+  sky.position.set(P.x, 0, P.z);
+  renderer.render(scene, cam);
+  drawGrain(t);
+}
+
+var planksEl = document.getElementById('planks');
+const plankList = planksEl ? Array.from(planksEl.querySelectorAll('.plank')) : [];
+let menuSel = 0;
+let menuSet = false;
+
+function menuDiffLabel() {
+  const sp = planksEl && planksEl.querySelector('.plank[data-a="diff"] span');
+  if (sp) sp.textContent = 'уровень: ' + (diff === 'mon' ? 'слендермен' : 'без него');
+}
+function menuSelect(i) {
+  if (!plankList.length) return;
+  menuSel = (i + plankList.length) % plankList.length;
+  plankList.forEach((p, n) => p.classList.toggle('sel', n === menuSel));
+}
+function openMenuPanel(kind) {
+  if (running) return;
+  menuSet = true;
+  document.body.classList.add('mset');
+  if (kind === 'keys') document.body.classList.add('msetkeys');
+  if (pauseEl) pauseEl.classList.add('on');
+  const rb = document.getElementById('resume');
+  if (rb) rb.textContent = 'назад';
+  const pt = document.querySelector('#pause .ptitle');
+  if (pt) pt.textContent = 'настройки';
+  syncQuality();
+  const sc = document.getElementById(kind === 'keys' ? 'keysMouse' : 'segq');
+  if (sc && sc.scrollIntoView) { try { sc.scrollIntoView({ block: 'nearest' }); } catch (err) {} }
+}
+function closeMenuPanel() {
+  menuSet = false;
+  document.body.classList.remove('mset', 'msetkeys');
+  if (pauseEl) pauseEl.classList.remove('on');
+  const rb = document.getElementById('resume');
+  if (rb) rb.textContent = 'продолжить';
+  const pt = document.querySelector('#pause .ptitle');
+  if (pt) pt.innerHTML = '<span class="ptbars">\u258c\u258c</span> пауза';
+}
+
+if (planksEl) {
+  plankList.forEach((p, n) => {
+    p.addEventListener('pointerenter', () => { if (!running && !menuSet) menuSelect(n); });
+    p.addEventListener('focus', () => menuSelect(n));
+    tap(p, () => {
+      menuSelect(n);
+      const a = p.dataset.a;
+      if (a === 'go') begin();
+      else if (a === 'diff') { setDiff(diff === 'mon' ? 'peace' : 'mon'); menuDiffLabel(); }
+      else if (a === 'set') openMenuPanel('set');
+      else if (a === 'keys') openMenuPanel('keys');
+    });
+  });
+  menuSelect(0);
+  menuDiffLabel();
+  addEventListener('keydown', (e) => {
+    if (running || menuSet) return;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); menuSelect(menuSel + 1); }
+    else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); menuSelect(menuSel - 1); }
+    else if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      const p = plankList[menuSel];
+      if (p) tapRun(p);
+    }
+  });
+}
+function tapRun(p) {
+  const a = p.dataset.a;
+  if (a === 'go') begin();
+  else if (a === 'diff') { setDiff(diff === 'mon' ? 'peace' : 'mon'); menuDiffLabel(); }
+  else if (a === 'set') openMenuPanel('set');
+  else if (a === 'keys') openMenuPanel('keys');
+}
 function goFullscreen() {
   try {
     const d = document.documentElement;
@@ -3805,6 +4022,8 @@ function begin() {
   if (running) return;
   running = true;
   goFullscreen();
+  document.body.classList.remove('menu');
+  scene.fog.density = Q.fog; ambient.intensity = 1.0; hemi.intensity = 0.7; moon.intensity = 0.18;
   startEl.classList.add('gone');
   initAudio();
   applyVol();
@@ -3814,14 +4033,12 @@ function begin() {
   syncCursor();
   say(INTRO_SAY, 4.6);
 }
-startEl.addEventListener('click', begin);
-addEventListener('keydown', (e) => {
-  if (!running && (e.code === 'Enter' || e.code === 'Space')) begin();
-});
 
 
 if (new URLSearchParams(location.search).get('auto') === '1') {
   running = true;
+  ambient.intensity = 1.0; hemi.intensity = 0.7; moon.intensity = 0.18;
+  document.body.classList.remove('menu');
   startEl.classList.add('gone');
 }
 

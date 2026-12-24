@@ -58,7 +58,9 @@
     background:radial-gradient(80% 60% at 50% 42%,rgba(8,14,20,.7),rgba(2,4,6,.94));
     opacity:0;pointer-events:none;transition:opacity .22s}
   #pause.on{opacity:1;pointer-events:auto}
-  .pcard{margin:auto;max-height:none;width:min(88vw,344px);padding:22px 20px;border:1px solid rgba(220,235,250,.14);border-radius:16px;
+  .padrow output{font-size:8.5px;letter-spacing:.02em;color:rgba(200,214,200,.55);text-transform:none}
+ .padrow output.on{color:rgba(255,226,170,.92)}
+ .pcard{margin:auto;max-height:none;width:min(88vw,344px);padding:22px 20px;border:1px solid rgba(220,235,250,.14);border-radius:16px;
     background:rgba(9,14,20,.72);backdrop-filter:blur(8px);text-align:center}
   .ptitle{font-size:11px;letter-spacing:.34em;text-transform:uppercase;color:rgba(215,230,245,.7);margin-bottom:18px}
   .prow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;
@@ -309,14 +311,150 @@
     clip-path:polygon(1.6% 2%,19% 0,41% 1.7%,63% 0,84% 2.3%,99% 1%,100% 21%,98.4% 44%,100% 67%,98% 99%,76% 97.5%,52% 100%,29% 98%,3% 99.4%,0 76%,1.8% 52%,0 27%)}
   .mapcard canvas{display:block;width:100%;flex:1 1 auto;min-height:0;
     filter:contrast(1.05) saturate(.5)}
+.mapfoot .ft{display:none}
+body.touch .mapfoot .fm{display:none}
+body.touch .mapfoot .ft{display:inline}
+body.mapon #flashbtn,body.mapon #crouchbtn,body.mapon #usebtn{opacity:0;pointer-events:none}
   .mapfoot{text-align:center;font-size:8.5px;letter-spacing:.24em;text-transform:uppercase;color:rgba(40,32,20,.55)}
   body.mapon #flashbtn,body.mapon #crouchbtn,body.mapon #batbtn,body.mapon #usebtn,body.mapon #hint,body.mapon #toast,body.mapon #say{opacity:0;pointer-events:none}
   @keyframes rack{0%,49%{opacity:1}50%,100%{opacity:.15}}
   @keyframes flick{0%,95.4%,96.2%,100%{opacity:1}95.6%{opacity:.32}96.6%{opacity:.62}}
   @keyframes jolt{0%,91%,94%,100%{transform:none}91.6%{transform:translate(-2px,1px)}92.4%{transform:translate(2px,-1px)}93.2%{transform:translate(-1px,0)}}
+
+/* ===== главное меню: лес на фоне, доски вместо кнопок ===== */
+#start{display:block;padding:0;cursor:default;overflow:hidden;z-index:20;
+  background:
+   radial-gradient(70% 34% at 46% 44%,rgba(120,148,124,.14),transparent 72%),
+   radial-gradient(46% 26% at 62% 52%,rgba(200,214,196,.08),transparent 76%),
+   linear-gradient(180deg,#040605,#060a07 46%,#030504)}
+#start .mtrunks{position:absolute;inset:-6% 0 0;pointer-events:none;opacity:.55;
+  background:
+   linear-gradient(96deg,transparent 8%,rgba(146,168,146,.05) 8.4%,transparent 9.2%),
+   linear-gradient(91deg,transparent 26%,rgba(150,172,150,.07) 26.5%,transparent 28%),
+   linear-gradient(88deg,transparent 44%,rgba(140,162,140,.05) 44.6%,transparent 46%),
+   linear-gradient(94deg,transparent 61%,rgba(150,172,150,.06) 61.5%,transparent 63%),
+   linear-gradient(90deg,transparent 79%,rgba(146,168,146,.05) 79.5%,transparent 81%),
+   linear-gradient(89deg,transparent 92%,rgba(150,172,150,.04) 92.4%,transparent 93.6%)}
+#start .mveil{position:absolute;inset:0;pointer-events:none;
+  background:
+   radial-gradient(120% 86% at 62% 34%,rgba(2,4,3,.02),rgba(1,2,2,.58) 82%),
+   radial-gradient(52% 42% at 4% 99%,rgba(118,26,20,.20),transparent 70%),
+   linear-gradient(180deg,rgba(0,0,0,.34),transparent 20%,transparent 68%,rgba(0,0,0,.55)),
+   repeating-linear-gradient(0deg,rgba(255,255,255,.014) 0 1px,rgba(255,255,255,0) 1px 7px)}
+#start .mbody{position:absolute;inset:0;z-index:2;display:grid;gap:clamp(12px,2.6vw,34px);
+  align-content:center;justify-items:center;text-align:center;gap:clamp(16px,3.4vw,40px);
+  padding:calc(env(safe-area-inset-top) + 34px) calc(env(safe-area-inset-right) + 22px)
+          calc(env(safe-area-inset-bottom) + 20px) calc(env(safe-area-inset-left) + 22px)}
+.mkick{position:absolute;z-index:2;left:calc(env(safe-area-inset-left) + 22px);top:calc(env(safe-area-inset-top) + 18px);
+  display:flex;align-items:center;gap:8px;font-size:9px;letter-spacing:.4em;text-transform:uppercase;
+  color:rgba(190,206,190,.44)}
+.mkick .rd{width:7px;height:7px;border-radius:50%;background:#a3342a;
+  box-shadow:0 0 10px rgba(172,52,42,.85);animation:recblink 2.6s steps(1) infinite}
+@keyframes recblink{0%,56%{opacity:1}57%,100%{opacity:.22}}
+.mleft{min-width:0}
+.mtitle{line-height:.9}
+.mtitle em{display:block;font-style:normal;font-size:clamp(10px,1.4vw,12.5px);letter-spacing:.62em;
+  text-transform:uppercase;color:rgba(224,232,220,.6);margin-bottom:.9em;text-indent:.62em;
+  text-shadow:0 0 16px rgba(180,205,180,.26)}
+.mtitle b{display:block;font-size:clamp(38px,7vw,66px);font-weight:700;letter-spacing:.12em;text-indent:.12em;
+  text-transform:uppercase;color:#f2f5ee;
+  text-shadow:0 0 2px rgba(255,255,255,.85),0 0 20px rgba(196,220,200,.5),0 0 52px rgba(120,150,125,.4),
+    2px 0 0 rgba(150,44,36,.4),-2px 0 0 rgba(40,80,95,.32);animation:tglow 6.2s ease-in-out infinite}
+@keyframes tglow{0%,100%{opacity:1}44%{opacity:.95}45%{opacity:.62}46%{opacity:1}78%{opacity:.97}79%{opacity:.74}80%{opacity:1}}
+.msub{margin-top:clamp(10px,1.6vw,16px);font-size:clamp(10px,1.4vw,11.5px);line-height:1.75;letter-spacing:.05em;
+  color:rgba(200,212,198,.5)}
+.msub{margin-bottom:2px}
+.mkeys{margin-top:clamp(8px,1.4vw,14px);font-size:9px;letter-spacing:.15em;text-transform:uppercase;
+  color:rgba(176,190,176,.3)}
+.planks{position:relative;display:flex;flex-direction:column;align-items:stretch;
+  width:min(84vw,302px);perspective:760px;perspective-origin:50% 26%}
+.plank{position:relative;display:flex;align-items:center;justify-content:center;
+  height:clamp(40px,5.6vh,48px);margin:-5px 0 0;padding:0 15px;font:inherit;
+  font-size:clamp(10px,1.45vw,12px);letter-spacing:.24em;text-transform:uppercase;color:#cdc6b8;
+  cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent;
+  border:1px solid rgba(150,138,118,.28);border-radius:2px;
+  background:linear-gradient(180deg,#3d382f 0%,#33302a 46%,#252320 100%);
+  box-shadow:0 5px 0 #131210,0 6px 1px #2a2723,0 12px 20px rgba(0,0,0,.6),inset 0 1px 0 rgba(226,214,190,.1);
+  transform:rotateZ(-1.4deg) translateX(-5px);transform-origin:50% 100%;
+  transition:transform .16s ease,box-shadow .16s ease,color .16s ease}
+.plank:nth-child(2){transform:rotateZ(1deg) translateX(4px)}
+.plank:nth-child(3){transform:rotateZ(-.6deg) translateX(-2px)}
+.plank:nth-child(4){transform:rotateZ(1.5deg) translateX(6px)}
+.plank::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.55;
+  background:
+   radial-gradient(52px 7px at 24% 38%,rgba(0,0,0,.3),transparent 72%),
+   radial-gradient(26px 4px at 76% 66%,rgba(0,0,0,.24),transparent 72%),
+   repeating-linear-gradient(92deg,rgba(255,246,228,.032) 0 1px,rgba(0,0,0,.11) 1px 2px,transparent 2px 11px)}
+.plank span{position:relative;z-index:1;white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.85)}
+.plank:hover,.plank.sel{color:#f6f3e9;transform:rotateZ(0) translateX(9px) translateZ(10px);
+  box-shadow:0 5px 0 #131210,0 6px 1px #2a2723,0 16px 26px rgba(0,0,0,.68),
+    inset 3px 0 0 #8e2a22,inset 0 1px 0 rgba(240,230,206,.16)}
+.plank:active{transform:rotateZ(0) translateX(9px) translateY(2px)}
+.plank[data-a="go"]{color:#e9e4d2}
+.plank[data-a="go"] span::before{content:'';display:inline-block;width:0;height:0;margin-right:10px;
+  border-left:6px solid rgba(168,52,42,.85);border-top:4px solid transparent;border-bottom:4px solid transparent;
+  vertical-align:middle}
+body.menu #hud,body.menu #flashbtn,body.menu #crouchbtn,body.menu #batbtn,body.menu #pausebtn,
+body.menu #usebtn,body.menu #hint,body.menu #toast,body.menu #say,body.menu #dot,body.menu #swap,
+body.menu #batlow{opacity:0 !important;pointer-events:none !important}
+@media (orientation:portrait){
+  #start .mbody{align-content:end;padding-bottom:calc(env(safe-area-inset-bottom) + 26px)}
+  .mleft{margin-bottom:2px}
+  .planks{width:min(86vw,318px)}
+}
+@media (orientation:landscape) and (min-width:620px){
+  #start .mbody{grid-template-columns:1fr auto;align-items:center;justify-items:start;text-align:left;
+    gap:clamp(24px,5vw,64px);align-content:center;
+    padding-left:calc(env(safe-area-inset-left) + clamp(24px,5vw,64px));
+    padding-right:calc(env(safe-area-inset-right) + clamp(24px,5vw,64px))}
+  .mleft{max-width:min(46vw,400px)}
+  .planks{width:clamp(226px,30vw,318px)}
+}
+@media (max-height:430px){
+  .mkick{font-size:8px;top:calc(env(safe-area-inset-top) + 10px)}
+  .msub{display:none}
+  .mtitle b{font-size:clamp(26px,5.4vw,42px)}
+  .mtitle em{font-size:8.5px;margin-bottom:.7em}
+  .plank{height:34px;font-size:9.5px;margin-top:-4px}
+  .planks{width:clamp(200px,26vw,270px)}
+  .mkeys{margin-top:8px;font-size:8px}
+  #start .mbody{padding-top:calc(env(safe-area-inset-top) + 22px);
+    padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+}
+/* ===== пауза и настройки: тёмная доска ===== */
+#pause{background:radial-gradient(74% 58% at 50% 40%,rgba(4,6,4,.74),rgba(1,2,1,.95))}
+.pcard{position:relative;border-radius:8px;border:1px solid rgba(150,138,118,.26);
+  background:linear-gradient(180deg,#3a352d,#2f2b25 52%,#232119);
+  box-shadow:0 8px 0 #131110,0 9px 1px #262320,0 26px 60px rgba(0,0,0,.7),
+    inset 0 1px 0 rgba(226,214,190,.1);backdrop-filter:none}
+.pcard::before{content:'';position:absolute;inset:0;border-radius:7px;pointer-events:none;opacity:.5;
+  background:
+   radial-gradient(70px 9px at 16% 10%,rgba(0,0,0,.28),transparent 72%),
+   radial-gradient(40px 6px at 82% 76%,rgba(0,0,0,.22),transparent 72%),
+   repeating-linear-gradient(91deg,rgba(255,246,228,.03) 0 1px,rgba(0,0,0,.1) 1px 2px,transparent 2px 13px)}
+.pcard>*{position:relative;z-index:1}
+.ptitle{color:rgba(238,230,210,.84)}
+.prow{color:rgba(208,198,178,.62)}
+.prow output{color:#f1ead9}
+.seg button{border-radius:3px;border-color:rgba(160,148,126,.24);color:rgba(208,200,180,.62);
+  background:linear-gradient(180deg,rgba(62,56,46,.9),rgba(38,35,29,.9))}
+.seg button.on{background:linear-gradient(180deg,rgba(112,26,20,.55),rgba(70,18,14,.55));
+  border-color:rgba(178,52,42,.62);color:#f6ede4;box-shadow:inset 0 0 14px rgba(140,34,28,.3)}
+.pbtn{border-radius:3px;border-color:rgba(160,148,126,.3);color:#eee7d6;
+  background:linear-gradient(180deg,#3e382f,#272420);
+  box-shadow:0 3px 0 #131110,inset 0 1px 0 rgba(226,214,190,.1)}
+.pbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #131110}
+input[type=range]::-webkit-slider-runnable-track{background:rgba(190,180,158,.26)}
+input[type=range]::-webkit-slider-thumb{background:#efe7d4;box-shadow:0 0 10px rgba(190,150,120,.35),0 2px 0 rgba(0,0,0,.55)}
+input[type=range]::-moz-range-track{background:rgba(190,180,158,.26)}
+input[type=range]::-moz-range-thumb{background:#efe7d4}
+.keys div{border-color:rgba(160,148,126,.14)}
+@media (max-width:480px){.mkeys{font-size:8px;letter-spacing:.09em}}
+body.mset #restart{display:none}
+body.mset #pause .pcard{max-height:calc(100dvh - 24px)}
 </style>
 </head>
-<body>
+<body class="menu">
 <div id="frame">
 <canvas id="gl" data-playfield></canvas>
 <div class="fx" id="vig"></div>
@@ -371,6 +509,7 @@
       <button data-q="mid">среднее</button>
       <button data-q="high">высокое</button>
     </div>
+    <div class="prow padrow"><span>геймпад</span><output id="padval">не подключён</output></div>
     <div class="prow"><span>управление</span></div>
     <div class="seg" id="seg">
       <button data-ctrl="auto" class="on">авто</button>
@@ -387,19 +526,21 @@
       <div><b>E</b>взять находку</div>
       <div><b>M</b>карта</div>
       <div><b>esc / P</b>пауза</div>
-      <div><b>геймпад</b>стики, A, B, X, Y, старт</div>
+      <div><b>геймпад</b>стики · A/X взять · B присед · Y карта</div>
+      <div><b>RT / LB</b>держать — узкий луч / зарядка</div>
     </div>
     <div class="keys" id="keysTouch">
       <div><b>слева</b>джойстик — идти, сильнее — бег</div>
       <div><b>справа</b>свайп — осматриваться</div>
       <div><b>справа внизу</b>кнопки луча, приседа и батареи</div>
       <div><b>держи кнопку луча</b>узкий луч</div>
+      <div><b>держи паузу</b>карта, коротко — пауза</div>
     </div>
     <div class="prow" style="margin-top:16px"><span>чувствительность обзора</span><output id="sensval">1.00×</output></div>
     <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1" aria-label="чувствительность">
     <div class="prow"><span>громкость</span><output id="volval">90%</output></div>
     <input id="vol" type="range" min="0" max="1" step="0.05" value="0.9" aria-label="громкость">
-    <div style="margin-top:14px"><button id="resume" class="pbtn">продолжить</button></div>
+    <div style="margin-top:14px;display:flex;gap:8px"><button id="resume" class="pbtn" style="flex:1">продолжить</button><button id="restart" class="pbtn" style="flex:1">рестарт</button></div>
   </div>
 </div>
 
@@ -415,7 +556,7 @@
 <div id="map" aria-label="карта">
   <div class="mapcard">
     <canvas id="mapc"></canvas>
-    <div class="mapfoot">M — закрыть</div>
+    <div class="mapfoot" id="mapfoot"><span class="fm">M — закрыть</span><span class="ft">касание — закрыть</span></div>
   </div>
 </div>
 <div id="toast"></div>
@@ -443,18 +584,21 @@
 </div>
 
 <div id="start">
-  <div class="scard">
-    <div class="kick"><span class="rd"></span>запись началась</div>
-    <h1>НОЧНОЙ ЛЕС</h1>
-    <div class="sub">Машина заглохла у края леса.<br>Собери четыре находки и вернись к ней.</div>
-    <div class="dlabel">уровень</div>
-    <div class="diff">
-      <button data-diff="mon"><b>слендермен</b><i>он идёт по твоим следам</i></button>
-      <button data-diff="peace"><b>без него</b><i>только лес и находки</i></button>
+  <div class="mtrunks"></div>
+  <div class="mveil"></div>
+  <div class="mkick"><span class="rd"></span>запись началась</div>
+  <div class="mbody">
+    <div class="mleft">
+      <div class="mtitle"><em>ночной</em><b>лес</b></div>
+      <div class="msub">машина заглохла у края леса.<br>собери четыре находки и вернись к ней.</div>
+      <div class="mkeys">wasd · мышь · alt узкий луч · m карта · геймпад</div>
     </div>
-    <button id="gobtn" class="go">войти в лес</button>
-    <div class="keysline">wasd · мышь · shift присед · alt узкий луч · m карта · геймпад</div>
-    <div class="tag">наушники · портрет</div>
+    <nav class="planks" id="planks">
+      <button class="plank" data-a="go"><span>войти в лес</span></button>
+      <button class="plank" data-a="diff"><span>уровень: слендермен</span></button>
+      <button class="plank" data-a="set"><span>настройки</span></button>
+      <button class="plank" data-a="keys"><span>управление</span></button>
+    </nav>
   </div>
 </div>
 
