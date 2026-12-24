@@ -1,0 +1,38 @@
+name: Releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download builds
+        run: |
+          gh run download 51547356056 -n app-debug-apk -D apk
+          gh run download 51375071450 -n night-forest-pc -D pc
+          mv apk/app-debug.apk NightForest.apk
+          mv pc/NightForest-portable.exe .
+      - name: Android release
+        run: |
+          gh release create v0.13.0-android NightForest.apk \
+            --target 8b618ec2c1a939287c894e8836198ce1f2600541 \
+            --title "Ночной лес 0.13.0 (Android)" \
+            --notes "APK для Android. Скачайте NightForest.apk и разрешите установку из этого источника."
+      - name: Windows release
+        run: |
+          gh release create v0.13.0-windows NightForest-portable.exe \
+            --target 4ea98af0464f8ae3abbeaf7fcb5aa6889a5d068c \
+            --title "Ночной лес 0.13.0 (Windows)" \
+            --notes "Портативная версия для Windows, установка не нужна: запустите NightForest-portable.exe."
