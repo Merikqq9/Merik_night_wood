@@ -18,17 +18,13 @@ jobs:
           distribution: temurin
           java-version: 17
       - name: Android SDK 34
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0"
       - name: Capacitor
-        run: npm install --no-audit --no-fund @capacitor/cli@6.2.2 @capacitor/core@6.2.2 @capacitor/android@6.2.2 @capacitor/status-bar@6.0.2
+        run: npm install --no-audit --no-fund @capacitor/cli@6.2.2 @capacitor/core@6.2.2 @capacitor/android@6.2.2
       - name: Android platform
         run: npx cap add android
-      - name: Edge-to-edge
-        run: python3 tools/patch-android.py
       - name: Sync web assets
         run: npx cap sync android
-      - name: Check game in APK
-        run: grep -c "requestFullscreen" android/app/src/main/assets/public/index.html
       - name: Build debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4

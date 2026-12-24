@@ -1,12 +1,13 @@
 {
   "name": "night-forest",
-  "version": "0.13.0",
+  "version": "1.0.0",
   "private": true,
-  "type": "module",
+  "description": "Ночной лес: Обратный след",
   "dependencies": {
-    "@capacitor/cli": "6.2.2",
-    "@capacitor/core": "6.2.2",
     "@capacitor/android": "6.2.2",
-    "@capacitor/status-bar": "6.0.2"
+    "@capacitor/core": "6.2.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.2"
   }
 }

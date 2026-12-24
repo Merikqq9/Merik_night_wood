@@ -1,1 +1,5 @@
-{ "appId": "ru.lawx.nightforest", "appName": "Ночной лес", "webDir": "www" }
+{
+  "appId": "ru.nightforest.seventh",
+  "appName": "Ночной лес",
+  "webDir": "www"
+}
